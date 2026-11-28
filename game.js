@@ -1,0 +1,1077 @@
+/* The Penguin Gold - game */
+(function () {
+  'use strict';
+  var C = window.CONTENT, LV = window.LEVELS, E = window.Engine;
+  var app = document.getElementById('app');
+  Object.keys(LV).forEach(function (id, i) { LV[id].id = id; LV[id].num = i + 1; });
+
+  // ================= helpers =================
+  function h(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function popcount(n) { var c = 0; while (n) { c += n & 1; n >>= 1; } return c; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function T(s) { return esc(s).replace(/\{name\}/g, esc(save.name || 'Captain')); }
+  function setScreen(el) { app.innerHTML = ''; app.appendChild(el); window.scrollTo(0, 0); }
+  var ARROW = { N: '↑', E: '→', S: '↓', W: '←' };
+  var DIRNAME = { N: 'North', E: 'East', S: 'South', W: 'West' };
+
+  // ================= save =================
+  var KEY = 'penguin-gold-v1';
+  function freshSave() {
+    return {
+      v: 1, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
+      pieces: 0, facts: [], trade: { purse: 10, cargo: null, market: null, paid: 0 }, tradeGold: 0, bonusGold: 0,
+      spent: 0, owned: ['sail-white', 'flag-skull'], sail: 'sail-white', flag: 'flag-skull',
+      extraUnlock: 0, muted: false, battles: {}, finished: false
+    };
+  }
+  var save;
+  try { save = JSON.parse(localStorage.getItem(KEY)) || freshSave(); } catch (e) { save = freshSave(); }
+  var fs = freshSave(); for (var k in fs) if (save[k] === undefined) save[k] = fs[k];
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
+  function gold() {
+    var g = 0; for (var id in save.coins) g += save.coins[id];
+    return g + save.tradeGold + save.bonusGold - save.spent;
+  }
+  function totalStars() { var n = 0; for (var id in save.stars) n += save.stars[id].filter(Boolean).length; return n; }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dayIndex() {
+    if (!save.firstPlay) return 0;
+    var a = new Date(save.firstPlay + 'T12:00:00'), b = new Date(todayStr() + 'T12:00:00');
+    return Math.max(0, Math.round((b - a) / 86400000));
+  }
+  function allowed() { return Math.min(8, 2 * (dayIndex() + 1) + save.extraUnlock); }
+  function shopItem(id) { for (var i = 0; i < C.shop.length; i++) if (C.shop[i].id === id) return C.shop[i]; return null; }
+  function mySail() { return shopItem(save.sail).color; }
+  function myFlag() { return shopItem(save.flag).emoji; }
+
+  // ================= sound =================
+  var Snd = {
+    ctx: null,
+    init: function () {
+      try {
+        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      } catch (e) { }
+    },
+    tone: function (f, d, type, vol, when, slideTo) {
+      if (!this.ctx) return;
+      var t = this.ctx.currentTime + (when || 0), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + d);
+      g.gain.setValueAtTime(vol || 0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + d + 0.05);
+    },
+    noise: function (d, vol, freq, when) {
+      if (!this.ctx) return;
+      var t = this.ctx.currentTime + (when || 0), n = Math.floor(this.ctx.sampleRate * d);
+      var b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), data = b.getChannelData(0);
+      for (var i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+      var s = this.ctx.createBufferSource(); s.buffer = b;
+      var f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq || 800;
+      var g = this.ctx.createGain(); g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(t);
+    },
+    play: function (n) {
+      if (save.muted || !this.ctx) return;
+      var s = this;
+      switch (n) {
+        case 'move': s.noise(0.18, 0.12, 600); break;
+        case 'fast': s.noise(0.3, 0.16, 900); s.tone(300, 0.25, 'sine', 0.05, 0, 600); break;
+        case 'coin': s.tone(988, 0.08, 'square', 0.07); s.tone(1319, 0.25, 'square', 0.07, 0.08); break;
+        case 'crate': s.tone(330, 0.1, 'triangle', 0.15); s.tone(494, 0.2, 'triangle', 0.15, 0.1); break;
+        case 'chick': s.tone(1500, 0.07, 'sine', 0.1); s.tone(1800, 0.09, 'sine', 0.1, 0.1); break;
+        case 'bump': s.tone(110, 0.15, 'square', 0.12); break;
+        case 'against': s.tone(200, 0.12, 'sawtooth', 0.07); s.tone(150, 0.2, 'sawtooth', 0.07, 0.12); break;
+        case 'storm': s.noise(1.2, 0.35, 300); break;
+        case 'safe': s.tone(660, 0.12, 'triangle', 0.12); s.tone(880, 0.2, 'triangle', 0.12, 0.12); break;
+        case 'win': [523, 659, 784, 1047].forEach(function (f, i) { s.tone(f, 0.25, 'triangle', 0.14, i * 0.12); }); break;
+        case 'lose': [392, 330, 262].forEach(function (f, i) { s.tone(f, 0.3, 'triangle', 0.12, i * 0.18); }); break;
+        case 'cannon': s.noise(0.5, 0.45, 220); s.tone(90, 0.3, 'sine', 0.25); break;
+        case 'splash': s.noise(0.4, 0.2, 1500); break;
+        case 'click': s.tone(700, 0.05, 'sine', 0.06); break;
+        case 'piece': [784, 988, 1175, 1568].forEach(function (f, i) { s.tone(f, 0.3, 'sine', 0.1, i * 0.09); }); break;
+        case 'current': s.tone(400, 0.4, 'sine', 0.06, 0, 900); s.noise(0.4, 0.08, 1200); break;
+        case 'wait': s.tone(220, 0.15, 'triangle', 0.08); s.tone(196, 0.2, 'triangle', 0.08, 0.12); break;
+        case 'soup': s.tone(500, 0.1, 'sine', 0.1); s.tone(600, 0.1, 'sine', 0.1, 0.1); s.tone(750, 0.2, 'sine', 0.1, 0.2); break;
+      }
+    }
+  };
+  document.addEventListener('touchstart', function () { Snd.init(); }, { passive: true });
+  document.addEventListener('mousedown', function () { Snd.init(); });
+
+  // ================= art =================
+  var gid = 0;
+  function shipSVG(sail, flag, bess) {
+    var id = 'rg' + (gid++);
+    var fill = sail === 'rainbow' ? 'url(#' + id + ')' : sail;
+    var hull = bess ? '#3b2a2a' : '#9a6331';
+    return '<svg viewBox="0 0 100 100">' +
+      (sail === 'rainbow' ? '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e74c3c"/><stop offset=".25" stop-color="#f39c12"/><stop offset=".5" stop-color="#f1c40f"/><stop offset=".75" stop-color="#2ecc71"/><stop offset="1" stop-color="#3498db"/></linearGradient></defs>' : '') +
+      '<ellipse cx="50" cy="86" rx="38" ry="5" fill="rgba(255,255,255,.35)"/>' +
+      '<rect x="47.5" y="12" width="5" height="62" rx="2" fill="#5b3a1a"/>' +
+      '<path d="M52.5 16 Q82 34 52.5 64 Z" fill="' + fill + '" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/>' +
+      '<path d="M47.5 24 Q22 42 47.5 64 Z" fill="' + fill + '" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/>' +
+      '<path d="M10 64 L90 64 L79 83 Q50 90 21 83 Z" fill="' + hull + '" stroke="#3b2510" stroke-width="2.5"/>' +
+      '<path d="M14 69 L86 69" stroke="rgba(255,255,255,.35)" stroke-width="2.5"/>' +
+      '<circle cx="32" cy="76" r="3" fill="#2a1a0a"/><circle cx="50" cy="77" r="3" fill="#2a1a0a"/><circle cx="68" cy="76" r="3" fill="#2a1a0a"/>' +
+      '<rect x="52" y="2" width="22" height="14" rx="2" fill="' + (bess ? '#111' : '#fff') + '" stroke="rgba(0,0,0,.35)"/>' +
+      '<text x="63" y="13.5" font-size="11" text-anchor="middle">' + flag + '</text></svg>';
+  }
+  function lighthouseSVG() {
+    return '<svg viewBox="0 0 100 100" style="width:90%;height:90%"><polygon points="38,88 62,88 57,30 43,30" fill="#fff" stroke="#555" stroke-width="2"/>' +
+      '<rect x="40" y="46" width="20" height="8" fill="#d9443a"/><rect x="39" y="66" width="22" height="8" fill="#d9443a"/>' +
+      '<rect x="41" y="18" width="18" height="12" fill="#ffe680" stroke="#555" stroke-width="2"/><polygon points="38,18 62,18 50,8" fill="#d9443a"/>' +
+      '<circle cx="50" cy="24" r="16" fill="rgba(255,240,140,.35)"/></svg>';
+  }
+
+  var TREASURE = (function () {
+    return '<rect x="0" y="0" width="800" height="400" fill="#f3e2b3"/>' +
+      '<rect x="0" y="0" width="800" height="400" fill="none" stroke="#b98a44" stroke-width="14"/>' +
+      '<path d="M0 0 H800 V400 H0 Z" fill="none" stroke="#7a5222" stroke-width="3" stroke-dasharray="2 10"/>' +
+      '<path d="M20 20 L700 20 L690 70 L680 140 L640 220 L560 250 L470 270 L400 300 L360 330 L320 300 L240 285 L170 270 L90 270 L20 262 Z" fill="#cfe0a0" stroke="#7a5222" stroke-width="4"/>' +
+      '<ellipse cx="190" cy="300" rx="46" ry="15" fill="#cfe0a0" stroke="#7a5222" stroke-width="4"/>' +
+      '<path d="M720 60 C760 120 740 200 640 260 S470 320 380 350 S260 320 200 318" fill="none" stroke="#b8323a" stroke-width="6" stroke-dasharray="14 10"/>' +
+      '<g font-family="Snell Roundhand, Apple Chancery, cursive" fill="#5a3a12" font-size="30" font-weight="700">' +
+      '<text x="560" y="58">Sydney</text><text x="430" y="200">Whale Highway</text><text x="470" y="355">Bass Strait</text><text x="40" y="360">Penguin Isle</text></g>' +
+      '<text x="620" y="180" font-size="54">🐋</text><text x="300" y="380" font-size="44">⛈️</text><text x="250" y="250" font-size="44">🦭</text><text x="60" y="320" font-size="44">🐧</text>' +
+      '<g transform="translate(720,320)"><circle r="46" fill="#f7ebc8" stroke="#7a5222" stroke-width="3"/><polygon points="0,-42 8,0 0,42 -8,0" fill="#b8323a"/><polygon points="-42,0 0,-8 42,0 0,8" fill="#5a3a12"/><text y="-48" text-anchor="middle" font-size="18" font-weight="900" fill="#5a3a12">N</text></g>' +
+      '<g transform="translate(150,292)"><path d="M-22 -22 L22 22 M22 -22 L-22 22" stroke="#d9443a" stroke-width="12" stroke-linecap="round"/></g>' +
+      '<text x="120" y="248" font-family="Snell Roundhand, Apple Chancery, cursive" font-size="26" font-weight="700" fill="#b8323a">Penguin Gold</text>' +
+      '<text x="40" y="120" font-size="80">🏴‍☠️</text><text x="250" y="140" font-family="Snell Roundhand, Apple Chancery, cursive" font-size="28" fill="#5a3a12">~ Capt. Woolamai ~</text>';
+  })();
+  function pieceSVG(i) { var x = (i % 4) * 200, y = Math.floor(i / 4) * 200; return '<svg viewBox="' + x + ' ' + y + ' 200 200">' + TREASURE + '</svg>'; }
+
+  // ================= confetti =================
+  function confetti(root, n) {
+    var cols = ['#f2b632', '#d9443a', '#2fa84f', '#3b78d8', '#fff', '#b9a2f2'];
+    for (var i = 0; i < (n || 60); i++) {
+      var c = h('div', 'confetti');
+      c.style.left = (Math.random() * 100) + '%'; c.style.background = cols[i % cols.length];
+      c.style.animationDuration = (1.6 + Math.random() * 1.8) + 's'; c.style.animationDelay = (Math.random() * 0.6) + 's';
+      root.appendChild(c);
+      (function (el) { setTimeout(function () { el.remove(); }, 4200); })(c);
+    }
+  }
+
+  // ================= title / name =================
+  function showTitle() {
+    var s = h('div', 'screen title');
+    s.innerHTML = '<div class="waves"></div><div class="bigship">' + shipSVG(mySail(), myFlag()) + '</div>' +
+      '<h1>The Penguin<span>GOLD</span></h1><div class="sub">A pirate voyage from Sydney to Penguin Isle</div>';
+    var b = h('button', 'btn', save.name ? 'Continue, Captain ' + esc(save.name) + ' ⛵' : 'Start the adventure ⛵');
+    b.style.zIndex = 2;
+    b.onclick = function () { Snd.init(); Snd.play('click'); if (save.name) showMap(); else showName(); };
+    s.appendChild(b);
+    setScreen(s);
+  }
+  function showName() {
+    var s = h('div', 'screen title');
+    s.innerHTML = '<div class="waves"></div><div class="namebox"><h2 style="margin:0;font-size:30px">Ahoy! What\'s your name, Captain?</h2>' +
+      '<input id="nm" maxlength="14" autocomplete="off" autocapitalize="words" placeholder="Your name"><br></div>';
+    var go = h('button', 'btn green', 'That\'s me! ⚓');
+    s.querySelector('.namebox').appendChild(go);
+    setScreen(s);
+    var inp = s.querySelector('#nm');
+    function ok() { var v = inp.value.trim(); if (!v) { inp.focus(); return; } save.name = v; persist(); Snd.play('piece'); showMap(); }
+    go.onclick = ok; inp.onkeydown = function (e) { if (e.key === 'Enter') ok(); };
+    setTimeout(function () { inp.focus(); }, 300);
+  }
+
+  // ================= world map =================
+  var NODES = [[775, 140], [905, 205], [895, 350], [600, 555], [290, 560], [150, 600], [745, 500], [880, 48]];
+  function worldSVG() {
+    var route1 = 'M775 140 L905 205 L895 350 L780 455 L600 555 L290 560 L150 600';
+    var route2 = 'M150 600 L330 618 L520 590 L745 500 L860 400 L960 250 L950 120 L880 48';
+    return '<svg viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid meet"><defs>' +
+      '<radialGradient id="sea" cx="60%" cy="60%" r="80%"><stop offset="0" stop-color="#3a9bd8"/><stop offset="1" stop-color="#155d92"/></radialGradient>' +
+      '<pattern id="wv" width="60" height="30" patternUnits="userSpaceOnUse"><path d="M0 15 Q15 5 30 15 T60 15" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2"/></pattern></defs>' +
+      '<rect width="1000" height="640" fill="url(#sea)"/><rect width="1000" height="640" fill="url(#wv)"/>' +
+      '<path d="M0 0 L880 0 L860 60 L846 120 L828 200 L798 290 L768 360 L728 420 L640 444 L560 474 L470 504 L420 542 L392 596 L362 548 L300 522 L250 512 L216 494 L150 484 L80 474 L0 466 Z" fill="#9fcf6b" stroke="#e9d9a3" stroke-width="6"/>' +
+      '<path d="M0 0 L880 0 L860 60 L846 120 L828 200 L798 290 L768 360 L728 420 L640 444 L560 474 L470 504 L420 542 L392 596 L362 548 L300 522 L250 512 L216 494 L150 484 L80 474 L0 466 Z" fill="url(#wv)" opacity=".4"/>' +
+      '<ellipse cx="215" cy="530" rx="48" ry="15" fill="#b5dc7f" stroke="#e9d9a3" stroke-width="5"/>' +
+      '<path d="M330 640 L360 612 L430 602 L500 612 L540 640 Z" fill="#9fcf6b" stroke="#e9d9a3" stroke-width="5"/>' +
+      '<g font-size="30">' +
+      '<text x="470" y="120">🌳</text><text x="420" y="260">⛰️</text><text x="200" y="200">🌳</text><text x="650" y="330">🌳</text><text x="300" y="380">🦘</text><text x="120" y="360">🐨</text><text x="680" y="118">🏙️</text>' +
+      '<text x="930" y="420">🐋</text><text x="620" y="610">⛈️</text><text x="80" y="590">🐧</text></g>' +
+      '<g font-weight="800" fill="#3a2a1a" font-size="19" opacity=".8"><text x="560" y="175">Sydney</text><text x="600" y="420">Eden</text>' +
+      '<text x="380" y="485">Wilsons Prom</text><text x="440" y="635">Tasmania</text></g>' +
+      '<path d="' + route1 + '" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round" opacity=".85"/>' +
+      '<path d="' + route2 + '" fill="none" stroke="#ffd66b" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round" opacity=".8"/>' +
+      '</svg>';
+  }
+  function chapterStatus(n) {
+    if (save.done.indexOf(n) >= 0) return 'done';
+    if (n === save.chapter && n <= allowed()) return 'current';
+    if (n === save.chapter) return 'tomorrow';
+    return 'locked';
+  }
+  function chapterStars(n) {
+    var ch = C.chapters[n - 1], got = 0, max = 0;
+    ch.steps.forEach(function (st) { if (st.t === 'level') { max += 3; got += (save.stars[st.id] || []).filter(Boolean).length; } });
+    return [got, max];
+  }
+  function showMap(msg) {
+    var s = h('div', 'screen mapscreen');
+    var head = h('div', 'maphead');
+    head.innerHTML = '<h2>🏴‍☠️ Captain ' + esc(save.name) + '</h2><div class="pill">🪙 ' + gold() + '</div><div class="pill">🧩 ' + save.pieces + '/8</div><div class="pill">⭐ ' + totalStars() + '</div>';
+    var mute = h('button', 'iconbtn', save.muted ? '🔇' : '🔊');
+    mute.onclick = function () { save.muted = !save.muted; persist(); mute.innerHTML = save.muted ? '🔇' : '🔊'; };
+    head.appendChild(mute);
+    s.appendChild(head);
+
+    var ww = h('div', 'worldwrap'), wm = h('div', 'worldmap', worldSVG());
+    ww.appendChild(wm);
+    C.chapters.forEach(function (ch, i) {
+      var n = ch.n, st = chapterStatus(n), p = NODES[i];
+      var b = h('button', 'node ' + (st === 'tomorrow' ? 'locked' : st));
+      var icon = st === 'done' ? '✓' : (st === 'current' ? n : '🔒');
+      var lbl = ch.title;
+      if (st === 'done') { var cs = chapterStars(n); lbl += ' · ⭐' + cs[0] + '/' + cs[1]; }
+      if (st === 'tomorrow' || st === 'locked') lbl = 'Day ' + ch.day + ' · ' + ch.title;
+      b.innerHTML = '<div class="dot">' + icon + '</div><div class="lbl">' + esc(lbl) + '</div>';
+      b.style.left = (p[0] / 10) + '%'; b.style.top = (p[1] / 6.4) + '%';
+      b.onclick = function () {
+        Snd.play('click');
+        if (st === 'current') playChapter(n);
+        else if (st === 'done') showReplay(n);
+        else if (st === 'tomorrow') toast(s, '🔒 Chapter ' + n + ' opens on Day ' + ch.day + '. Come back tomorrow, Captain!');
+        else toast(s, '🔒 Finish the chapters before this one first!');
+      };
+      wm.appendChild(b);
+    });
+    // ship marker
+    var cur = Math.min(save.chapter, 8) - 1, sp = NODES[save.finished ? 7 : cur];
+    var shipm = h('div', '', shipSVG(mySail(), myFlag()));
+    shipm.style.cssText = 'position:absolute;width:9%;transform:translate(-50%,-115%);pointer-events:none;animation:bob 3s ease-in-out infinite;left:' + (sp[0] / 10) + '%;top:' + (sp[1] / 6.4) + '%';
+    wm.appendChild(shipm);
+    s.appendChild(ww);
+
+    var bar = h('div', 'mapbar');
+    if (!save.finished && chapterStatus(save.chapter) === 'current') {
+      var cont = h('button', 'btn green', '▶ Chapter ' + save.chapter + ': ' + esc(C.chapters[save.chapter - 1].title));
+      cont.onclick = function () { Snd.play('click'); playChapter(save.chapter); };
+      bar.appendChild(cont);
+    }
+    var yard = h('button', 'btn blue small', '⚓ Shipyard'); yard.onclick = function () { Snd.play('click'); showYard(); };
+    var log = h('button', 'btn blue small', '📖 Captain\'s Log'); log.onclick = function () { Snd.play('click'); showLog(); };
+    bar.appendChild(yard); bar.appendChild(log);
+    s.appendChild(bar);
+
+    var note = null;
+    if (save.finished) note = '🏆 You found the Penguin Gold! Replay any voyage to collect all the ⭐ stars, and spend your gold at the Shipyard.';
+    else if (chapterStatus(save.chapter) === 'tomorrow') note = '🌙 Great sailing today, Captain! <b>Chapter ' + save.chapter + ': ' + esc(C.chapters[save.chapter - 1].title) + '</b> opens tomorrow. Tonight you can replay voyages to win ⭐⭐⭐, or visit the Shipyard.';
+    else if (save.chapter === 1 && save.step === 0) note = '📜 Tap <b>Chapter 1</b> to begin. Two new chapters open each day of the voyage!';
+    if (msg) note = msg;
+    if (note) s.appendChild(h('div', 'daynote', note));
+
+    s.appendChild(grownups());
+    setScreen(s);
+  }
+  function toast(root, text) {
+    var old = root.querySelector('.toast'); if (old) old.remove();
+    var t = h('div', 'daynote toast', text);
+    t.style.cssText = 'position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:90;width:min(600px,90vw);text-align:center;';
+    root.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
+  }
+  function grownups() {
+    var d = h('details', 'grownups');
+    d.innerHTML = '<summary>Grown-ups</summary>';
+    var box = h('div', 'gbox');
+    var info = h('div', '', 'Trip day: ' + (dayIndex() + 1) + (save.firstPlay ? ' (started ' + save.firstPlay + ')' : ' (not started)') +
+      ' · Chapters open: ' + allowed() + '/8 · Done: ' + save.done.length + '/8 · Stars: ' + totalStars() + '/60');
+    box.appendChild(info);
+    function gb(label, fn) { var b = h('button', '', label); b.onclick = fn; box.appendChild(b); }
+    gb('🔓 Open the next chapter now', function () { save.extraUnlock++; persist(); showMap('🔓 One more chapter is open.'); });
+    gb('📅 Restart the day counter from today (keeps progress)', function () { save.firstPlay = todayStr(); save.extraUnlock = 0; persist(); showMap('📅 Day counter restarted: today is Day 1.'); });
+    gb('🗑️ Erase everything and start over', function () {
+      if (confirm('Erase all progress, gold and the captain\'s name?')) { save = freshSave(); persist(); showTitle(); }
+    });
+    d.appendChild(box);
+    return d;
+  }
+
+  // ================= chapter runner =================
+  function playChapter(n) {
+    var ch = C.chapters[n - 1];
+    if (!save.firstPlay) { save.firstPlay = todayStr(); persist(); }
+    function run() {
+      if (save.step >= ch.steps.length) { finishChapter(n); return; }
+      var st = ch.steps[save.step];
+      var done = function () { save.step++; persist(); run(); };
+      switch (st.t) {
+        case 'scene': showScene(st, done, n); break;
+        case 'join': showJoin(st.who, done); break;
+        case 'level': showLevel(st.id, done, false); break;
+        case 'market': showMarket(st.id, done); break;
+        case 'sell': showSell(st.id, done); break;
+        case 'battle': showBattle(st.id, done); break;
+        case 'piece': showPiece(st.text, done); break;
+        case 'jigsaw': showJigsaw(done); break;
+        case 'ending': showEnding(done); break;
+        default: done();
+      }
+    }
+    if (save.step === 0) showChapterIntro(ch, run); else run();
+  }
+  function showChapterIntro(ch, go) {
+    var s = h('div', 'screen title');
+    s.innerHTML = '<div class="waves"></div><div class="sub" style="font-size:24px;font-weight:800;margin:0">Day ' + ch.day + ' · Chapter ' + ch.n + ' of 8</div>' +
+      '<h1 style="font-size:clamp(40px,7vw,72px)">' + esc(ch.title) + '</h1><div class="sub">📍 ' + esc(ch.place) + '</div>';
+    var b = h('button', 'btn', 'Set sail! ⛵'); b.style.zIndex = 2;
+    b.onclick = function () { Snd.play('click'); go(); };
+    s.appendChild(b); setScreen(s); Snd.play('piece');
+  }
+  function finishChapter(n) {
+    if (save.done.indexOf(n) < 0) save.done.push(n);
+    save.chapter = n + 1; save.step = 0; persist();
+    if (n === 8) { showMap(); return; }
+    var s = h('div', 'screen title');
+    var cs = chapterStars(n), next = C.chapters[n];
+    s.innerHTML = '<div class="waves"></div><h1 style="font-size:clamp(40px,7vw,70px)">Chapter ' + n + '<span>complete!</span></h1>' +
+      '<div class="sub" style="font-size:26px">⭐ ' + cs[0] + ' / ' + cs[1] + ' stars · 🧩 ' + save.pieces + ' of 8 map pieces</div>';
+    var b;
+    if (n + 1 <= allowed()) {
+      b = h('button', 'btn green', '▶ Next: ' + esc(next.title));
+      b.onclick = function () { playChapter(n + 1); };
+    } else {
+      s.appendChild(h('div', 'sub', '🌙 <b>' + esc(next.title) + '</b> opens tomorrow. What will happen next...?'));
+      b = h('button', 'btn', 'Back to the map 🗺️');
+      b.onclick = function () { showMap(); };
+    }
+    b.style.zIndex = 2; s.appendChild(b);
+    setScreen(s); Snd.play('win'); confetti(s, 80);
+  }
+  function showReplay(n) {
+    var ch = C.chapters[n - 1];
+    var o = h('div', 'overlay'), c = h('div', 'card');
+    c.innerHTML = '<h2>' + esc(ch.title) + '</h2><p>Replay a voyage to win more ⭐ stars and 🪙 gold!</p>';
+    ch.steps.forEach(function (st) {
+      if (st.t !== 'level') return;
+      var lv = LV[st.id], stars = save.stars[st.id] || [0, 0, 0];
+      var b = h('button', 'btn grey', esc(lv.name) + ' &nbsp; ' + stars.map(function (x) { return x ? '⭐' : '☆'; }).join(''));
+      b.style.cssText = 'display:block;width:100%;margin:10px 0;text-align:left';
+      b.onclick = function () { showLevel(st.id, function () { showMap(); }, true); };
+      c.appendChild(b);
+    });
+    var close = h('button', 'btn small', 'Close'); close.onclick = function () { o.remove(); };
+    var row = h('div', 'row'); row.appendChild(close); c.appendChild(row);
+    o.appendChild(c); o.onclick = function (e) { if (e.target === o) o.remove(); };
+    app.firstChild.appendChild(o);
+  }
+
+  // ================= scenes =================
+  var SKY = { 1: ['#bfe6ff', '#5fb2ef'], 2: ['#c9ecff', '#3a9bd8'], 3: ['#a8dcff', '#2a7fc0'], 4: ['#7a8ea3', '#2f4459'],
+    5: ['#ffe9b8', '#58b4e6'], 6: ['#ffb36b', '#c0577a'], 7: ['#9cc9ea', '#2a6fa5'], 8: ['#ffd9a0', '#3a7fc0'] };
+  function showScene(st, done, chn) {
+    var lines = st.lines, i = 0;
+    var sky = SKY[chn] || SKY[1];
+    var s = h('div', 'screen scene');
+    s.style.background = 'linear-gradient(' + sky[0] + ',' + sky[1] + ' 60%, #0f4c7a)';
+    s.innerHTML = '<div class="waves"></div><div class="cloud" style="top:8%;left:-10%">☁️</div><div class="cloud" style="top:20%;left:-30%;animation-delay:-12s">☁️</div>' +
+      '<div class="sceneship">' + shipSVG(mySail(), myFlag()) + '</div>' + (chn === 6 || chn === 8 ? '<div class="sun">🌅</div>' : '');
+    var who = h('div', 'who'), sp = h('div', 'speech'), nm = h('div', 'name'), tx = h('div', 'txt');
+    var nx = h('button', 'btn next small', 'Next ▶');
+    sp.appendChild(nm); sp.appendChild(tx); sp.appendChild(nx);
+    s.appendChild(who); s.appendChild(sp);
+    if (st.cliff) { var cl = h('div', 'pill', '⏳ To be continued...'); cl.style.cssText = 'position:absolute;top:18px;left:18px'; s.appendChild(cl); }
+    function show() {
+      var L = lines[i], who2 = C.cast[L.who];
+      who.textContent = who2.emoji; who.style.animation = 'none'; void who.offsetWidth; who.style.animation = '';
+      nm.innerHTML = T(who2.name); nm.style.background = who2.color;
+      tx.className = 'txt' + (L.who === 'letter' ? ' letter' : '');
+      tx.innerHTML = T(L.text);
+      nx.innerHTML = i < lines.length - 1 ? 'Next ▶' : (st.cliff ? 'Continue ▶' : 'Let\'s go! ⛵');
+      Snd.play('click');
+    }
+    function adv() { i++; if (i >= lines.length) done(); else show(); }
+    s.onclick = adv;
+    setScreen(s); show();
+  }
+  function showJoin(who, done) {
+    var cr = C.crew[who], cast = C.cast[who];
+    var s = h('div', 'screen title');
+    s.innerHTML = '<div class="waves"></div><div class="namebox" style="z-index:2"><div style="font-size:110px">' + cast.emoji + '</div>' +
+      '<h2 style="margin:6px 0;font-size:34px">' + esc(cast.name) + ' joined your crew!</h2>' +
+      '<p style="font-size:22px;margin:8px 0">Power: <b>' + cr.emoji + ' ' + esc(cr.power) + '</b></p><p style="font-size:20px;max-width:520px">' + esc(cr.desc) + '</p>' +
+      '<p style="font-size:16px;color:#8a7350">Using crew help is fine, but the 3rd ⭐ is for voyages with no help.</p></div>';
+    var b = h('button', 'btn green', 'Welcome aboard! 🎉'); b.style.zIndex = 2; b.style.marginTop = '20px';
+    b.onclick = done; s.appendChild(b); setScreen(s); Snd.play('piece'); confetti(s, 40);
+  }
+  function showPiece(text, done) {
+    save.pieces = Math.min(8, save.pieces + 1); persist();
+    var idx = save.pieces - 1;
+    var s = h('div', 'screen title');
+    s.innerHTML = '<div class="waves"></div><div class="namebox" style="z-index:2"><h2 style="margin:0 0 10px;font-size:32px">🧩 Map Piece ' + save.pieces + ' of 8!</h2>' +
+      '<div style="width:220px;height:220px;margin:0 auto;border-radius:12px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:starpop .7s ease">' + pieceSVG(idx) + '</div>' +
+      '<p style="font-size:21px;max-width:560px;line-height:1.4">' + T(text) + '</p></div>';
+    var b = h('button', 'btn', 'Keep it safe! 🧭'); b.style.zIndex = 2; b.style.marginTop = '20px';
+    b.onclick = done; s.appendChild(b); setScreen(s); Snd.play('piece'); confetti(s, 50);
+  }
+
+  // ================= level =================
+  function showLevel(id, onDone, replay) {
+    var lv = LV[id], info = E.parse(lv), chn = +id.split('-')[0]; window.PG_cur = { kind: 'level', id: id, get st() { return st; }, get busy() { return busy; } };
+    var bonus = save.owned.indexOf('up-food') >= 0 ? 1 : 0;
+    var st, hist, busy = false, revealed, hintDir = null, ts = 60, layoutT;
+    var crewOn = { patch: true, cookie: chn >= 2, nell: chn >= 3, lou: chn >= 4 && !!lv.fog };
+    var skin = { seal: '🦭', whale: '🐋', penguin: '🐧' }[lv.skin || 'seal'];
+
+    var s = h('div', 'screen lvl');
+    var top = h('div', 'topbar');
+    var back = h('button', 'iconbtn', '🗺️'), undo = h('button', 'iconbtn', '↩️'), rst = h('button', 'iconbtn', '🔄'), helpb = h('button', 'iconbtn', '❔');
+    var nm = h('div', 'lvname', 'Chapter ' + chn + ' · ' + esc(lv.name));
+    top.appendChild(back); top.appendChild(nm); top.appendChild(helpb); top.appendChild(undo); top.appendChild(rst);
+    var body = h('div', 'lvbody'), bw = h('div', 'boardwrap'), board = h('div', 'board');
+    var tilesEl = h('div', ''), itemsEl = h('div', ''), fogEl = h('div', '');
+    var ship = h('div', 'ship'), shipInner = h('div', 'inner', shipSVG(mySail(), myFlag()));
+    ship.appendChild(shipInner);
+    var bess = null;
+    if (info.bess) { bess = h('div', 'ship bess'); bess.appendChild(h('div', 'inner', shipSVG('#2b2b2b', '☠️', true))); }
+    board.appendChild(tilesEl); board.appendChild(itemsEl); board.appendChild(ship); if (bess) board.appendChild(bess); board.appendChild(fogEl);
+    bw.appendChild(board);
+    var panel = h('div', 'panel'), hud = h('div', 'hud'), padEl = h('div', 'pad'), crewEl = h('div', 'crew');
+    panel.appendChild(hud); panel.appendChild(padEl); panel.appendChild(crewEl);
+    body.appendChild(bw); body.appendChild(panel);
+    var bubble = h('div', 'bubble');
+    s.appendChild(top); s.appendChild(body); s.appendChild(bubble);
+
+    // pad
+    var padBtns = {};
+    var layout = [['', 'N', ''], ['W', 'WAIT', 'E'], ['', 'S', '']];
+    layout.forEach(function (row) {
+      row.forEach(function (a) {
+        if (!a) { padEl.appendChild(h('div')); return; }
+        var b = h('button', a === 'WAIT' ? 'wait' : '');
+        b.onclick = function () { act(a); };
+        padBtns[a] = b; padEl.appendChild(b);
+      });
+    });
+    // crew
+    var crewBtns = {};
+    ['patch', 'cookie', 'nell', 'lou'].forEach(function (k) {
+      if (!crewOn[k]) return;
+      var cr = C.crew[k];
+      var b = h('button', 'crewbtn', '<span class="e">' + cr.emoji + '</span><span class="p">' + esc(cr.power) + '</span>');
+      b.onclick = function () { useCrew(k); };
+      crewBtns[k] = b; crewEl.appendChild(b);
+    });
+
+    function key(x, y) { return x + ',' + y; }
+    function reveal() {
+      if (!lv.fog) return;
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 2) revealed[key(st.x + dx, st.y + dy)] = 1;
+    }
+    function reset() {
+      st = E.initState(info, lv, bonus); hist = []; revealed = {}; hintDir = null;
+      if (lv.fog) {
+        info.lighthouses.forEach(function (p) {
+          for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 2) revealed[key(p[0] + dx, p[1] + dy)] = 1;
+        });
+        revealed[key(info.goal[0], info.goal[1])] = 1;
+        reveal();
+      }
+      renderAll(true);
+    }
+
+    function sizeBoard() {
+      var W = bw.clientWidth - 24, H = bw.clientHeight - 24;
+      ts = Math.max(30, Math.floor(Math.min(W / info.w, H / info.h)));
+      board.style.width = (ts * info.w) + 'px'; board.style.height = (ts * info.h) + 'px';
+      board.style.setProperty('--ts', ts + 'px');
+      ship.style.width = ship.style.height = ts + 'px';
+      if (bess) bess.style.width = bess.style.height = ts + 'px';
+    }
+    function place(el, x, y) { el.style.transform = 'translate(' + (x * ts) + 'px,' + (y * ts) + 'px)'; }
+    function face(d) { if (d === 'W') shipInner.style.transform = 'scaleX(-1)'; else if (d === 'E') shipInner.style.transform = ''; }
+
+    function renderTiles() {
+      var html = '', items = '', fog = '', high = E.tideHigh(lv, st.turn);
+      for (var y = 0; y < info.h; y++) for (var x = 0; x < info.w; x++) {
+        var c = info.grid[y][x], cls = 'tile', inner = '';
+        var pos = 'left:' + (x * ts) + 'px;top:' + (y * ts) + 'px;width:' + ts + 'px;height:' + ts + 'px';
+        if (c === '#') { cls += ' t-rock'; inner = '🪨'; }
+        else if (c === 'T') { cls += ' t-land'; var r = (x * 7 + y * 13) % 9; inner = r === 0 ? '🌴' : (r === 4 ? '🌳' : ''); }
+        else if (c === 'L') { cls += ' t-land'; inner = lighthouseSVG(); }
+        else if (c === '~') { cls += ' t-reef ' + (high ? 'under' : 'exposed'); inner = '<span>🪸</span>'; }
+        else if (E.CURRENTS[c]) {
+          var rot = { E: 0, S: 90, W: 180, N: 270 }[E.CURRENTS[c]];
+          cls += ' t-current'; inner = '<div style="transform:rotate(' + rot + 'deg)"><span>➜</span></div>';
+        }
+        else if (c === 'S') { cls += ' t-storm'; inner = '⛈️<span class="die">⚀⚁</span>'; }
+        else if (c === 'X') { cls += ' t-goal'; inner = '<div class="goalx"></div>'; }
+        else if (c === 'a' || c === 'b') {
+          var up = E.toggleBlocked(c, st.turn) && !(st.x === x && st.y === y);
+          cls += ' t-water tog ' + (up ? 'up' : 'ghost'); inner = '<span>' + skin + '</span>';
+        }
+        else { cls += ' t-water' + ((x + y) % 2 ? ' alt' : ''); }
+        html += '<div class="' + cls + '" style="' + pos + '">' + inner + '</div>';
+        if (lv.fog && !revealed[key(x, y)]) fog += '<div class="fog" style="' + pos + '">☁️</div>';
+      }
+      info.coins.forEach(function (p, i) { if (!(st.coins & (1 << i))) items += itemHTML(p, 'coin', '🪙'); });
+      info.crates.forEach(function (p, i) { if (!(st.crates & (1 << i))) items += itemHTML(p, 'crate', '📦<span class="plus">+3</span>'); });
+      info.chicks.forEach(function (p, i) { if (!(st.chicks & (1 << i))) items += itemHTML(p, 'chick', '<span class="buoy">🛟</span><span class="pg">🐧</span>'); });
+      tilesEl.innerHTML = html; itemsEl.innerHTML = items; fogEl.innerHTML = fog;
+    }
+    function itemHTML(p, cls, inner) {
+      return '<div class="item ' + cls + '" data-k="' + key(p[0], p[1]) + '" style="left:' + (p[0] * ts) + 'px;top:' + (p[1] * ts) + 'px;width:' + ts + 'px;height:' + ts + 'px">' + inner + '</div>';
+    }
+    function renderHud() {
+      var wind = E.windAt(lv, st.turn), html = '';
+      html += '<div class="stat' + (st.supplies <= 3 ? ' low' : '') + '"><div class="k">Food</div><div class="v">🍖 ' + st.supplies + '</div></div>';
+      html += '<div class="stat"><div class="k">Coins</div><div class="v">🪙 ' + popcount(st.coins) + '/' + info.coins.length + '</div></div>';
+      if (info.chicks.length) html += '<div class="stat wide"><div class="k">Chicks rescued</div><div class="v">🐧 ' + popcount(st.chicks) + '/' + info.chicks.length + '</div></div>';
+      if (wind) {
+        var rot = { N: 0, E: 90, S: 180, W: 270 }[wind];
+        var fc = '';
+        for (var i = 1; i <= 3; i++) fc += '<span class="f">' + ARROW[E.windAt(lv, st.turn + i)] + '</span>';
+        html += '<div class="stat wide"><div class="windrose"><span class="c" style="top:1px">N</span><span class="c" style="bottom:1px">S</span><span class="c" style="left:3px">W</span><span class="c" style="right:3px">E</span>' +
+          '<div class="arr" style="transform:rotate(' + rot + 'deg)">↑</div></div><div style="text-align:left"><div class="k" style="font-size:12px;font-weight:800;color:#8a7350">WIND BLOWS ' + DIRNAME[wind].toUpperCase() + '</div>' +
+          '<div class="forecast">Next: ' + fc + '</div></div></div>';
+      } else if (chn >= 1 && lv.id !== '1-1' && lv.id !== '1-2') {
+        html += '<div class="stat wide"><div class="k">Wind</div><div class="v" style="font-size:18px">🍃 Calm: sail any way</div></div>';
+      }
+      if (lv.tide) {
+        var high = E.tideHigh(lv, st.turn), left = lv.tide.period - (st.turn % lv.tide.period);
+        html += '<div class="stat wide"><div class="v" style="font-size:20px">' + (high ? '🌊 High tide' : '🏖️ Low tide') + '</div><div class="k">' + (high ? 'goes out' : 'comes in') + ' in ' + left + ' turn' + (left > 1 ? 's' : '') + '</div></div>';
+      }
+      hud.innerHTML = html;
+      // pad
+      ['N', 'E', 'S', 'W'].forEach(function (d) {
+        var b = padBtns[d], cls = '', extra = '';
+        if (st.rowArmed) { cls = 'row'; extra = '<span class="x2">row</span>'; }
+        else if (wind && d === wind) { cls = 'boost'; extra = '<span class="x2">×2</span>'; }
+        else if (wind && d === E.DIRS[wind].opp) { cls = 'blocked'; extra = ''; }
+        if (hintDir === d) cls += ' hint';
+        b.className = cls;
+        b.innerHTML = '<span class="d">' + d + '</span>' + (cls.indexOf('blocked') >= 0 ? '🚫' : ARROW[d]) + extra;
+      });
+      padBtns.WAIT.innerHTML = '⚓<span class="d">wait</span>';
+      padBtns.WAIT.className = 'wait' + (hintDir === 'WAIT' ? ' hint' : '');
+      for (var k in crewBtns) {
+        var dis = false;
+        if (k === 'patch') dis = st.hints >= 3;
+        if (k === 'cookie') dis = st.used.cook;
+        if (k === 'nell') dis = st.used.row || st.rowArmed;
+        if (k === 'lou') dis = st.used.spy;
+        crewBtns[k].disabled = dis || st.status !== 'play';
+      }
+      undo.style.opacity = hist.length ? 1 : 0.4;
+    }
+    function renderAll(instant) {
+      sizeBoard(); renderTiles(); renderHud();
+      if (instant) { ship.style.transition = 'none'; if (bess) bess.style.transition = 'none'; }
+      place(ship, st.x, st.y); face(st.dir);
+      if (bess) { bess.style.display = st.bx >= 0 ? '' : 'none'; place(bess, st.bx, st.by); }
+      if (instant) { void ship.offsetWidth; ship.style.transition = ''; if (bess) bess.style.transition = ''; }
+    }
+    var bubbleT;
+    function say(who, text, ms) {
+      var cast = C.cast[who] || C.cast.patch;
+      bubble.innerHTML = '<span class="e">' + cast.emoji + '</span><span>' + text + '</span>';
+      bubble.classList.add('show');
+      clearTimeout(bubbleT); bubbleT = setTimeout(function () { bubble.classList.remove('show'); }, ms || 3800);
+    }
+    function floatText(x, y, text, color) {
+      var f = h('div', 'floattxt', text);
+      f.style.left = (x * ts + ts / 2) + 'px'; f.style.top = (y * ts) + 'px'; if (color) f.style.color = color;
+      board.appendChild(f); setTimeout(function () { f.remove(); }, 1100);
+    }
+    function collectFx(evs, x, y) {
+      evs.forEach(function (e) {
+        if ((e.t === 'coin' || e.t === 'crate' || e.t === 'chick') && e.x === x && e.y === y) {
+          var it = itemsEl.querySelector('[data-k="' + key(x, y) + '"]'); if (it) it.classList.add('gone');
+          if (e.t === 'coin') { Snd.play('coin'); floatText(x, y, '+1 🪙', '#ffe066'); }
+          if (e.t === 'crate') { Snd.play('crate'); floatText(x, y, '+3 🍖', '#9dffb0'); }
+          if (e.t === 'chick') { Snd.play('chick'); floatText(x, y, 'Peep! 🐧', '#fff'); }
+        }
+      });
+    }
+    async function animate(ev) {
+      for (var i = 0; i < ev.length; i++) {
+        var e = ev[i];
+        if (e.t === 'move') {
+          Snd.play(e.fast ? 'fast' : 'move');
+          for (var j = 1; j < e.path.length; j++) {
+            place(ship, e.path[j][0], e.path[j][1]);
+            await wait(e.fast ? 130 : 170);
+            collectFx(ev, e.path[j][0], e.path[j][1]);
+          }
+        } else if (e.t === 'current') {
+          Snd.play('current');
+          for (var q = 0; q < e.path.length; q++) {
+            place(ship, e.path[q][0], e.path[q][1]); await wait(150); collectFx(ev, e.path[q][0], e.path[q][1]);
+          }
+        } else if (e.t === 'wait') {
+          Snd.play('wait'); floatText(st.x, st.y, '⚓ Waiting...'); await wait(380);
+        } else if (e.t === 'storm') {
+          await stormFx(e);
+        } else if (e.t === 'bess') {
+          place(bess, e.to[0], e.to[1]); await wait(200);
+        }
+      }
+    }
+    function stormFx(e) {
+      return new Promise(function (res) {
+        Snd.play('storm');
+        var o = h('div', 'overlay'), c = h('div', 'card');
+        var faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+        c.innerHTML = '<h2>⛈️ Storm! Roll the dice...</h2><div class="dice">' + faces[e.face - 1] + '</div>' +
+          '<p style="font-size:24px;font-weight:900">' + (e.hit ? 'You rolled ' + e.face + ': ⚡ LIGHTNING! -2 food' : 'You rolled ' + e.face + ': Phew, the storm missed us!') + '</p>' +
+          '<p style="font-size:16px;color:#8a7350">1 or 2 = lightning (2 chances out of 6) · 3, 4, 5, 6 = safe</p>';
+        o.appendChild(c); s.appendChild(o);
+        if (e.hit) { setTimeout(function () { var f = h('div', 'flash'); s.appendChild(f); setTimeout(function () { f.remove(); }, 600); }, 700); }
+        setTimeout(function () { if (!e.hit) Snd.play('safe'); }, 750);
+        setTimeout(function () { o.remove(); res(); }, 2100);
+      });
+    }
+
+    async function act(a) {
+      if (busy || st.status !== 'play') return;
+      Snd.init();
+      var r = E.step(info, lv, st, a);
+      if (!r.ok) {
+        var e = r.ev[0];
+        if (e.t === 'bump') { Snd.play('bump'); ship.classList.remove('shake'); void ship.offsetWidth; ship.classList.add('shake'); say('patch', 'Bonk! We can\'t sail that way.', 1800); }
+        if (e.t === 'against') { Snd.play('against'); say('nell', 'We can\'t sail straight into the wind! Try another way, or drop the anchor ⚓ and wait for the wind to change.'); }
+        return;
+      }
+      busy = true; hist.push(st); var prev = st; st = r.state; hintDir = null;
+      if (st.dir !== prev.dir) face(st.dir);
+      renderHud();
+      await animate(r.ev);
+      reveal(); renderTiles(); renderHud();
+      busy = false;
+      var evs = r.ev.map(function (x) { return x.t; });
+      if (evs.indexOf('needchicks') >= 0) say('cookie', 'Wait! We still have lost chicks out at sea. Rescue them all first!');
+      if (st.status === 'win') { await wait(250); win(); }
+      else if (st.status === 'lose') { await wait(250); lose(st.reason); }
+      else if (st.supplies === 3 && prev.supplies > 3) say('cookie', 'Careful, Captain, only 3 food left!', 2500);
+    }
+
+    function useCrew(k) {
+      if (busy || st.status !== 'play') return;
+      Snd.play('click');
+      if (k === 'patch') {
+        if (st.hints >= 3) return;
+        var res = E.solve(info, lv, st, { maxTurns: 60 });
+        st.hints++; st.helpUsed = true;
+        if (!res) { say('patch', 'Squawk... I don\'t think we can make it from here. Tap ↩️ to undo a few moves, or 🔄 to start again.', 5000); }
+        else {
+          hintDir = res.actions[0];
+          say('patch', hintDir === 'WAIT' ? 'Squawk! Drop the anchor ⚓ and wait one turn!' : 'Squawk! Try sailing ' + DIRNAME[hintDir] + ' ' + ARROW[hintDir] + '!', 4000);
+        }
+      } else if (k === 'cookie') {
+        hist.push(st); st = E.clone(st); st.supplies += 3; st.used.cook = true; st.helpUsed = true;
+        Snd.play('soup'); floatText(st.x, st.y, '+3 🍖 Soup!', '#9dffb0'); say('cookie', 'Hot soup for everyone! +3 food.', 2500);
+      } else if (k === 'nell') {
+        hist.push(st); st = E.clone(st); st.rowArmed = true; st.used.row = true; st.helpUsed = true;
+        say('nell', 'Everybody ROW! Next move: 1 square, any direction, even into the wind.', 3500);
+      } else if (k === 'lou') {
+        hist.push(st); st = E.clone(st); st.used.spy = true; st.helpUsed = true;
+        for (var y = 0; y < info.h; y++) for (var x = 0; x < info.w; x++) revealed[key(x, y)] = 1;
+        renderTiles(); say('lou', 'I can see everything! Look, there\'s the X!', 3000);
+      }
+      renderHud();
+    }
+
+    function win() {
+      Snd.play('win');
+      var c1 = true, c2 = E.allCoins(info, st), c3 = c2 && !st.helpUsed;
+      var prev = save.stars[id] || [0, 0, 0];
+      var nowS = [c1 ? 1 : 0, c2 ? 1 : 0, c3 ? 1 : 0];
+      save.stars[id] = [prev[0] || nowS[0], prev[1] || nowS[1], prev[2] || nowS[2]];
+      var got = popcount(st.coins), before = save.coins[id] || 0;
+      if (got > before) save.coins[id] = got;
+      var gained = Math.max(0, got - before);
+      var newFact = save.facts.indexOf(id) < 0;
+      if (newFact) save.facts.push(id);
+      persist();
+      var o = h('div', 'overlay'), c = h('div', 'card');
+      var starsHtml = nowS.map(function (v, i) { return '<span class="s' + (v ? '' : ' off') + '" style="animation-delay:' + (i * 0.25) + 's">⭐</span>'; }).join('');
+      var hint3 = !c2 ? 'Collect all the coins for the 2nd ⭐' : (!c3 ? 'Do it without crew help for the 3rd ⭐' : 'PERFECT voyage, Captain!');
+      c.innerHTML = '<h2>⚓ Voyage complete!</h2><div class="stars">' + starsHtml + '</div>' +
+        '<p>' + hint3 + '</p>' + (gained ? '<p><b>+' + gained + ' 🪙 gold</b> for the Shipyard</p>' : '') +
+        (C.facts[id] ? '<div class="factcard"><b>📖 Captain\'s Log' + (newFact ? ' (new!)' : '') + '</b><br>' + esc(C.facts[id]) + '</div>' : '');
+      var row = h('div', 'row');
+      var again = h('button', 'btn grey small', '🔄 Try for more ⭐');
+      again.onclick = function () { o.remove(); reset(); };
+      var next = h('button', 'btn green', replay ? 'Back to the map 🗺️' : 'Onwards! ▶');
+      next.onclick = function () { o.remove(); onDone(); };
+      if (!c3) row.appendChild(again);
+      row.appendChild(next); c.appendChild(row); o.appendChild(c); s.appendChild(o);
+      confetti(s, c3 ? 90 : 50);
+    }
+    function lose(reason) {
+      Snd.play('lose');
+      var o = h('div', 'overlay'), c = h('div', 'card');
+      var msg = reason === 'caught'
+        ? '<h2>🏴‍☠️ Bess caught us!</h2><p>"Ha ha! Too slow, little captain!" Remember: Bess moves 1 square each turn. Never let her get right next to you.</p>'
+        : '<h2>🍖 Out of food!</h2><p>The crew is too hungry to sail. Try a shorter route, grab food crates 📦, or ask Cookie for soup.</p>';
+      c.innerHTML = msg;
+      var row = h('div', 'row');
+      var u = h('button', 'btn blue', '↩️ Undo last move'); u.onclick = function () { o.remove(); doUndo(); };
+      var a = h('button', 'btn', '🔄 Start again'); a.onclick = function () { o.remove(); reset(); };
+      row.appendChild(u); row.appendChild(a); c.appendChild(row); o.appendChild(c); s.appendChild(o);
+    }
+    function doUndo() {
+      if (busy || !hist.length) return;
+      st = hist.pop(); hintDir = null; renderAll(true); Snd.play('click');
+    }
+    function intro() {
+      var o = h('div', 'overlay'), c = h('div', 'card');
+      var goals = '⭐ Reach the big <b style="color:#d9443a">X</b>' + (info.chicks.length ? ' with all ' + info.chicks.length + ' chicks 🐧' : '') +
+        '<br>⭐ Collect all ' + info.coins.length + ' coins 🪙<br>⭐ No help from the crew';
+      c.innerHTML = '<h2>' + esc(lv.name) + '</h2><p>' + esc(lv.tip) + '</p><div class="goals">' + goals + '</div>' +
+        '<p style="font-size:17px;color:#8a7350">You start with 🍖 ' + (lv.supplies + bonus) + ' food. Every move or wait eats 1.</p>';
+      var row = h('div', 'row'), b = h('button', 'btn green', 'Set sail! ⛵');
+      b.onclick = function () { o.remove(); Snd.play('click'); };
+      row.appendChild(b); c.appendChild(row); o.appendChild(c); s.appendChild(o);
+    }
+
+    back.onclick = function () { if (confirm('Leave this voyage and go back to the map?')) showMap(); };
+    undo.onclick = doUndo;
+    rst.onclick = function () { if (busy) return; reset(); Snd.play('click'); };
+    helpb.onclick = intro;
+    // swipe
+    var t0 = null;
+    board.addEventListener('touchstart', function (e) { t0 = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+    board.addEventListener('touchend', function (e) {
+      if (!t0) return;
+      var t = e.changedTouches[0], dx = t.clientX - t0[0], dy = t.clientY - t0[1]; t0 = null;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
+      act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : (dy > 0 ? 'S' : 'N'));
+    });
+    function onKey(e) {
+      if (!document.body.contains(s)) { window.removeEventListener('keydown', onKey); return; }
+      var m = { ArrowUp: 'N', ArrowDown: 'S', ArrowLeft: 'W', ArrowRight: 'E', ' ': 'WAIT' }[e.key];
+      if (m && !s.querySelector('.overlay')) { e.preventDefault(); act(m); }
+    }
+    window.addEventListener('keydown', onKey);
+    function onResize() {
+      if (!document.body.contains(s)) { window.removeEventListener('resize', onResize); return; }
+      clearTimeout(layoutT); layoutT = setTimeout(function () { renderAll(true); }, 120);
+    }
+    window.addEventListener('resize', onResize);
+
+    setScreen(s);
+    requestAnimationFrame(function () { reset(); intro(); });
+  }
+
+  // ================= market =================
+  function bestProfit(mk, purse) {
+    var g = mk.goods, best = 0;
+    for (var a = 0; a <= mk.hold; a++) for (var b = 0; a + b <= mk.hold; b++) for (var c = 0; a + b + c <= mk.hold; c++) {
+      var cost = a * g[0].buy + b * g[1].buy + c * g[2].buy;
+      if (cost > purse) continue;
+      var p = a * (g[0].sell - g[0].buy) + b * (g[1].sell - g[1].buy) + c * (g[2].sell - g[2].buy);
+      if (p > best) best = p;
+    }
+    return best;
+  }
+  function showMarket(id, done) {
+    var mk = C.markets[id];
+    if (mk.startPurse && !save.trade.market) save.trade.purse = mk.startPurse;
+    var purse = save.trade.purse, cnt = {};
+    mk.goods.forEach(function (g) { cnt[g.id] = 0; });
+    var s = h('div', 'screen market'), inner = h('div', 'inner');
+    s.appendChild(inner);
+    function total() { var n = 0, c = 0; mk.goods.forEach(function (g) { n += cnt[g.id]; c += cnt[g.id] * g.buy; }); return [n, c]; }
+    function render() {
+      var t = total();
+      var html = '<h2>🏪 ' + esc(mk.title) + '</h2><div class="speech" style="margin:24px auto 10px;width:auto"><div class="name" style="background:' + C.cast[mk.who].color + '">' + C.cast[mk.who].emoji + ' ' + esc(C.cast[mk.who].name) + '</div><div class="txt" style="min-height:0;font-size:21px">' + esc(mk.intro) + '</div></div>';
+      html += '<div class="tradebar"><span>👛 Trading gold: ' + (purse - t[1]) + ' 🪙</span><span>📦 ' + t[0] + '/' + mk.hold + ' crates</span></div>';
+      html += '<div class="holdbar">';
+      for (var i = 0; i < mk.hold; i++) html += '<span class="' + (i < t[0] ? '' : 'empty') + '">📦</span>';
+      html += '</div><div class="goods">';
+      mk.goods.forEach(function (g) {
+        html += '<div class="good"><div class="e">' + g.emoji + '</div><div class="n">' + esc(g.name) + '</div>' +
+          '<div class="pr">Price here: <b>' + g.buy + ' 🪙</b></div><div class="pr">Sells in ' + esc(mk.to) + ': <b>' + g.sell + ' 🪙</b></div>' +
+          '<div class="stepper"><button data-g="' + g.id + '" data-d="-1">−</button><span class="cnt">' + cnt[g.id] + '</span><button data-g="' + g.id + '" data-d="1">+</button></div></div>';
+      });
+      html += '</div>';
+      inner.innerHTML = html;
+      inner.querySelectorAll('.stepper button').forEach(function (b) {
+        b.onclick = function () {
+          var g = b.getAttribute('data-g'), d = +b.getAttribute('data-d'), gg = mk.goods.filter(function (x) { return x.id === g; })[0];
+          var t2 = total();
+          if (d > 0 && (t2[0] >= mk.hold || t2[1] + gg.buy > purse)) { Snd.play('bump'); return; }
+          if (d < 0 && cnt[g] === 0) return;
+          cnt[g] += d; Snd.play(d > 0 ? 'coin' : 'click'); render();
+        };
+      });
+      var row = h('div', 'row'), b = h('button', 'btn green', 'Load the ship! ⛵');
+      b.onclick = function () {
+        var t3 = total();
+        if (t3[0] === 0 && !confirm('Sail with an empty ship? You won\'t make any trading gold.')) return;
+        save.trade = { purse: purse - t3[1], cargo: cnt, market: id, paid: t3[1], startPurse: purse }; persist();
+        Snd.play('crate'); done();
+      };
+      row.appendChild(b); inner.appendChild(row);
+    }
+    setScreen(s); render();
+  }
+  function showSell(id, done) {
+    var mk = C.markets[id], tr = save.trade;
+    if (!tr || tr.market !== id || !tr.cargo) { done(); return; }
+    var sold = 0, lines = '';
+    mk.goods.forEach(function (g) {
+      var n = tr.cargo[g.id] || 0; if (!n) return;
+      sold += n * g.sell;
+      lines += '<div style="font-size:22px;margin:6px 0">' + g.emoji + ' ' + n + ' × ' + g.sell + ' 🪙 = <b>' + (n * g.sell) + ' 🪙</b></div>';
+    });
+    var profit = sold - tr.paid, best = bestProfit(mk, tr.startPurse);
+    var final = id === 'island';
+    var s = h('div', 'screen market'), inner = h('div', 'inner');
+    var verdict = profit >= best ? '🏆 PERFECT trade! That\'s the most gold anyone could make!'
+      : (profit > 0 ? 'Nice trading! The very best choice would have made ' + best + ' 🪙 profit. Can you see which goods earn the most per crate?' : 'Hmm, no profit this time. Next time, compare the price here and the price there!');
+    inner.innerHTML = '<h2>💰 Selling in ' + esc(mk.to) + '</h2>' + (lines || '<p style="text-align:center">Our hold was empty...</p>') +
+      '<div class="card" style="margin:16px auto;width:auto"><p>We paid <b>' + tr.paid + ' 🪙</b> and sold for <b>' + sold + ' 🪙</b></p>' +
+      '<p style="font-size:28px;font-weight:900">Profit: ' + (profit >= 0 ? '+' : '') + profit + ' 🪙</p><p>' + verdict + '</p>' +
+      (final ? '<p><b>The crew gives you all the trading gold for the Shipyard!</b></p>' : '') + '</div>';
+    inner.style.textAlign = 'center';
+    var purseNow = tr.purse + sold;
+    var row = h('div', 'row'), b = h('button', 'btn green', final ? 'Add ' + purseNow + ' 🪙 to my gold!' : 'Great! ▶');
+    b.onclick = function () {
+      if (final) { save.tradeGold += purseNow; save.trade = { purse: 0, cargo: null, market: null, paid: 0 }; }
+      else save.trade = { purse: purseNow, cargo: null, market: null, paid: 0 };
+      persist(); done();
+    };
+    row.appendChild(b); inner.appendChild(row); s.appendChild(inner); setScreen(s);
+    Snd.play('coin'); if (profit >= best) confetti(s, 60);
+  }
+
+  // ================= battle =================
+  var INTENT = {
+    fire: { e: '🔥', t: 'Bess is aiming her cannons!' },
+    dodge: { e: '💨', t: 'Bess is getting ready to dodge!' },
+    repair: { e: '🔧', t: 'Bess is fixing her ship!' },
+    hidden: { e: '❓', t: 'Bess is hiding her plan!' }
+  };
+  function showBattle(id, done) {
+    var B = C.battles[id];
+    var extra = save.owned.indexOf('up-balls') >= 0 ? 2 : 0;
+    var bs;
+    function fresh() { bs = { her: B.bessHp, hull: B.hull, balls: B.balls + extra, round: 0, hist: [], busy: false }; }
+    fresh(); window.PG_cur = { kind: 'battle', id: id, get bs() { return bs; } };
+    var s = h('div', 'screen battle'), arena = h('div', 'arena'), acts = h('div', 'actions');
+    var me = h('div', 'bship me', '<div class="inner">' + shipSVG(mySail(), myFlag()) + '</div>');
+    var her = h('div', 'bship her', '<div class="inner">' + shipSVG('#2b2b2b', '☠️', true) + '</div>');
+    var hpMe = h('div', 'hpbar me'), hpHer = h('div', 'hpbar her'), intent = h('div', 'intent'), histEl = h('div', 'history');
+    arena.appendChild(me); arena.appendChild(her); arena.appendChild(hpMe); arena.appendChild(hpHer); arena.appendChild(intent); arena.appendChild(histEl);
+    s.appendChild(arena); s.appendChild(acts);
+    var bFire = h('button', 'btn', '🔥 Fire<br><small>uses 1 💣</small>'), bDodge = h('button', 'btn blue', '💨 Dodge<br><small>avoid her cannon</small>'), bLoad = h('button', 'btn green', '🎯 Reload<br><small>+2 💣</small>');
+    acts.appendChild(bFire); acts.appendChild(bDodge); acts.appendChild(bLoad);
+    function cur() { return B.pattern[bs.round % B.pattern.length]; }
+    function render() {
+      hpMe.innerHTML = '<div>⛵ Your ship</div><div class="hearts">' + '❤️'.repeat(Math.max(0, bs.hull)) + '🤍'.repeat(Math.max(0, B.hull - bs.hull)) + '</div><div>💣 ' + bs.balls + ' cannonballs</div>';
+      hpHer.innerHTML = '<div>🏴‍☠️ Bess</div><div class="hearts">' + '🖤'.repeat(Math.max(0, bs.her)) + '🤍'.repeat(Math.max(0, B.bessHp - bs.her)) + '</div>';
+      var hidden = bs.round >= B.hideFrom, it = INTENT[hidden ? 'hidden' : cur()];
+      intent.innerHTML = '<span class="big">' + it.e + '</span>' + it.t;
+      histEl.innerHTML = bs.hist.length ? '<div>Bess\'s moves so far:</div><div class="h">' + bs.hist.map(function (x) { return INTENT[x].e; }).join(' ') + '</div>' : '<div>Round 1. Watch Bess!</div>';
+      bFire.disabled = bs.balls <= 0 || bs.busy; bDodge.disabled = bs.busy; bLoad.disabled = bs.busy;
+    }
+    function ball(fromMe) {
+      var a = (fromMe ? me : her).getBoundingClientRect(), b = (fromMe ? her : me).getBoundingClientRect(), r = arena.getBoundingClientRect();
+      var el = h('div', 'ball');
+      var x0 = a.left - r.left + a.width / 2, y0 = a.top - r.top + a.height * 0.65, x1 = b.left - r.left + b.width / 2, y1 = b.top - r.top + b.height * 0.6;
+      el.style.left = x0 + 'px'; el.style.top = y0 + 'px'; arena.appendChild(el);
+      el.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(' + (x1 - x0) / 2 + 'px,' + (-120) + 'px)' }, { transform: 'translate(' + (x1 - x0) + 'px,' + (y1 - y0) + 'px)' }], { duration: 700, easing: 'ease-in-out' });
+      Snd.play('cannon');
+      return wait(700).then(function () { el.remove(); return [x1, y1]; });
+    }
+    function boom(p, emoji, ship) {
+      var b = h('div', 'boom', emoji); b.style.left = p[0] + 'px'; b.style.top = p[1] + 'px'; arena.appendChild(b);
+      if (ship) { ship.classList.remove('hit'); void ship.offsetWidth; ship.classList.add('hit'); }
+      setTimeout(function () { b.remove(); }, 650);
+    }
+    function msg(text) {
+      var r = h('div', 'result', text); arena.appendChild(r); return wait(1700).then(function () { r.remove(); });
+    }
+    async function play(a) {
+      if (bs.busy) return; bs.busy = true; render(); Snd.init();
+      var intentNow = cur(), lines = [];
+      if (a === 'fire') {
+        bs.balls--;
+        var p = await ball(true);
+        if (intentNow === 'dodge') { Snd.play('splash'); boom(p, '💦'); lines.push('Splash! Bess dodged your cannonball.'); }
+        else if (intentNow === 'repair') { boom(p, '💥', her); bs.her -= 3; lines.push('KABOOM! A direct hit while she was busy repairing! -3'); }
+        else { boom(p, '💥', her); bs.her -= 2; lines.push('Boom! You hit her ship! -2'); }
+      }
+      if (a === 'reload') { bs.balls = Math.min(7, bs.balls + 2); Snd.play('crate'); lines.push('Reloaded: +2 cannonballs.'); }
+      if (intentNow === 'fire') {
+        var q = await ball(false);
+        if (a === 'dodge') { Snd.play('splash'); boom(q, '💦'); lines.push('Whoosh! You dodged her cannonball!'); }
+        else { boom(q, '💥', me); bs.hull -= 2; lines.push('Ouch! Bess hit you! -2'); }
+      }
+      if (intentNow === 'repair' && a !== 'fire') { if (bs.her < B.bessHp) bs.her++; lines.push('Bess fixed her ship a bit: +1.'); }
+      if (intentNow === 'dodge' && a === 'dodge') lines.push('Both ships dodge... nothing happens.');
+      if (intentNow !== 'fire' && a === 'dodge' && intentNow !== 'dodge') lines.push('You dodged, but she didn\'t fire.');
+      bs.hist.push(intentNow); bs.round++;
+      render();
+      await msg(lines.join('<br>'));
+      bs.busy = false;
+      if (bs.hull <= 0) return end(false);
+      if (bs.her <= 0) return end(true);
+      render();
+    }
+    function end(won) {
+      var o = h('div', 'overlay'), c = h('div', 'card');
+      if (won) {
+        Snd.play('win');
+        var first = !save.battles[id]; save.battles[id] = 1; if (first) save.bonusGold += 5; persist();
+        c.innerHTML = '<h2>🏆 Victory!</h2><p>Bess\'s ship is full of holes! "Arrgh! You got lucky, little captain!"</p>' + (first ? '<p><b>+5 🪙</b> battle bonus!</p>' : '');
+        var b = h('button', 'btn green', 'Onwards! ▶'); b.onclick = function () { o.remove(); done(); };
+        var r = h('div', 'row'); r.appendChild(b); c.appendChild(r); confetti(s, 70);
+      } else {
+        Snd.play('lose');
+        c.innerHTML = '<h2>💥 Our ship is too damaged!</h2><p>Nell: "Let\'s patch her up and try again. Watch Bess\'s plan: fire → dodge, dodge → reload, repair → FIRE!"</p>';
+        var b2 = h('button', 'btn', '🔄 Try again'); b2.onclick = function () { o.remove(); fresh(); render(); };
+        var r2 = h('div', 'row'); r2.appendChild(b2); c.appendChild(r2);
+      }
+      o.appendChild(c); s.appendChild(o);
+    }
+    bFire.onclick = function () { play('fire'); };
+    bDodge.onclick = function () { play('dodge'); };
+    bLoad.onclick = function () { play('reload'); };
+    setScreen(s); render();
+  }
+
+  // ================= jigsaw =================
+  function showJigsaw(done) {
+    var s = h('div', 'screen jig'), placed = [false, false, false, false, false, false, false, false], sel = null;
+    var order = [0, 1, 2, 3, 4, 5, 6, 7].sort(function () { return Math.random() - 0.5; });
+    var title = h('div', 'sub', '<b style="color:#ffe9a8;font-size:28px">🧩 Put the map together to open the chest!</b><br><span style="color:#f3e2b3">Tap a piece, then tap where it goes.</span>');
+    title.style.cssText = 'text-align:center;margin:16px 10px 0';
+    var boardEl = h('div', 'jigboard'), tray = h('div', 'tray');
+    s.appendChild(title); s.appendChild(boardEl); s.appendChild(tray);
+    function render() {
+      boardEl.innerHTML = ''; tray.innerHTML = '';
+      for (var i = 0; i < 8; i++) {
+        (function (i) {
+          var sl = h('div', 'slot' + (placed[i] ? ' filled' : ''), placed[i] ? pieceSVG(i) : '?');
+          sl.onclick = function () {
+            if (placed[i] || sel === null) return;
+            if (sel === i) { placed[i] = true; sel = null; Snd.play('coin'); render(); check(); }
+            else { Snd.play('bump'); var p = tray.querySelector('[data-i="' + sel + '"]'); if (p) { p.classList.remove('wrong'); void p.offsetWidth; p.classList.add('wrong'); } }
+          };
+          boardEl.appendChild(sl);
+        })(i);
+      }
+      order.forEach(function (i) {
+        if (placed[i]) return;
+        var p = h('button', 'piece' + (sel === i ? ' sel' : ''), pieceSVG(i));
+        p.setAttribute('data-i', i);
+        p.onclick = function () { sel = i; Snd.play('click'); render(); };
+        tray.appendChild(p);
+      });
+    }
+    function check() {
+      if (placed.every(Boolean)) {
+        boardEl.classList.add('jigdone'); Snd.play('piece');
+        var b = h('button', 'btn', '🔑 Open the chest!'); b.style.margin = '16px auto';
+        b.onclick = done;
+        tray.innerHTML = ''; tray.appendChild(b); confetti(s, 60);
+      }
+    }
+    setScreen(s); render();
+  }
+
+  // ================= ending =================
+  function showEnding(done) {
+    save.finished = true; persist();
+    var s = h('div', 'screen ending');
+    var stage = h('div', '', '<div class="chest">🧰</div>'); stage.style.textAlign = 'center';
+    s.appendChild(stage); setScreen(s); Snd.play('piece');
+    setTimeout(function () {
+      stage.innerHTML = '<div class="goldpenguin">🐧</div><h1 style="font-size:clamp(36px,6vw,64px);margin:0;color:#fff;text-shadow:0 4px 0 #8a5a12">THE PENGUIN GOLD!</h1>';
+      Snd.play('win'); confetti(s, 120);
+      for (var i = 0; i < 30; i++) {
+        var c = h('div', 'coinrain', '🪙'); c.style.left = Math.random() * 100 + '%';
+        c.style.animationDuration = (2 + Math.random() * 2) + 's'; c.style.animationDelay = Math.random() * 2 + 's';
+        s.appendChild(c);
+      }
+      var b = h('button', 'btn', 'Read the note 📜'); b.style.marginTop = '20px';
+      b.onclick = letter; stage.appendChild(b);
+    }, 1600);
+    function letter() {
+      showScene({ lines: [
+        { who: 'letter', text: 'Well done, Captain {name}! You crossed the wind, the whales, the storms and the tides. The Penguin Gold is yours.' },
+        { who: 'letter', text: 'But a real captain knows the biggest treasure is the voyage itself... and a crew who sails it with you.' },
+        { who: 'patch', text: 'SQUAWK! And look, Captain: the sun is rising over Sydney Harbour. We\'re home!' }
+      ] }, cert, 8);
+    }
+    function cert() {
+      var d = new Date();
+      var c = h('div', 'screen ending');
+      c.innerHTML = '<div class="cert"><div style="font-size:60px">🏆</div><h2>Certificate of Bravery</h2><p style="font-size:20px">This certifies that</p>' +
+        '<div class="nm">Captain ' + esc(save.name) + '</div><p style="font-size:20px;line-height:1.5">sailed from Sydney to Penguin Isle and back, rescued the lost penguin chicks, outsmarted Barnacle Bess and found the legendary <b>Penguin Gold</b>.</p>' +
+        '<p style="font-size:22px;font-weight:900">⭐ ' + totalStars() + ' / 60 stars · 🪙 ' + gold() + ' gold</p><p style="font-size:16px;color:#8a7350">' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' · signed: Patch 🦜, Cookie, Nell, Lou (and Bess)</p></div>';
+      var b = h('button', 'btn green', 'Back to the map 🗺️'); b.style.marginTop = '20px';
+      b.onclick = done; c.appendChild(b); setScreen(c); confetti(c, 80);
+    }
+  }
+
+  // ================= shipyard / log =================
+  function showYard() {
+    var s = h('div', 'screen yard'), inner = h('div', 'inner');
+    s.appendChild(inner);
+    function render() {
+      inner.innerHTML = '';
+      var topb = h('div', 'topbar'); var back = h('button', 'iconbtn', '🗺️'); back.onclick = function () { showMap(); };
+      topb.appendChild(back); topb.appendChild(h('div', 'lvname', '<span style="color:#0f4c7a;text-shadow:none">⚓ The Shipyard</span>'));
+      topb.appendChild(h('div', 'pill', '🪙 ' + gold()));
+      inner.appendChild(topb);
+      inner.appendChild(h('div', 'yardtop', '<div class="preview">' + shipSVG(mySail(), myFlag()) + '</div><div style="font-size:20px;max-width:420px">Spend the gold you find on your voyages. Win more gold by collecting every coin!</div>'));
+      [['sail', 'Sails'], ['flag', 'Flags'], ['upgrade', 'Upgrades']].forEach(function (grp) {
+        inner.appendChild(h('h3', 'sectionh', grp[1]));
+        var grid = h('div', 'shopgrid');
+        C.shop.filter(function (it) { return it.kind === grp[0]; }).forEach(function (it) {
+          var owned = save.owned.indexOf(it.id) >= 0, on = save.sail === it.id || save.flag === it.id || (it.kind === 'upgrade' && owned);
+          var sw = it.kind === 'sail' ? '<div class="sw" style="background:' + (it.color === 'rainbow' ? 'linear-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db)' : it.color) + ';border:2px solid rgba(0,0,0,.15)"></div>' : '<div class="sw">' + it.emoji + '</div>';
+          var card = h('div', 'shopitem' + (on ? ' on' : ''), sw + '<div class="n">' + esc(it.name) + '</div><div class="d">' + esc(it.desc || '') + '</div>');
+          var b;
+          if (!owned) {
+            b = h('button', 'btn small', 'Buy ' + it.price + ' 🪙'); b.disabled = gold() < it.price;
+            b.onclick = function () { if (gold() < it.price) return; save.spent += it.price; save.owned.push(it.id); if (it.kind === 'sail') save.sail = it.id; if (it.kind === 'flag') save.flag = it.id; persist(); Snd.play('coin'); render(); };
+          } else if (it.kind !== 'upgrade') {
+            b = h('button', 'btn small ' + (on ? 'green' : 'grey'), on ? 'On my ship ✓' : 'Use');
+            b.onclick = function () { if (it.kind === 'sail') save.sail = it.id; else save.flag = it.id; persist(); Snd.play('click'); render(); };
+          } else { b = h('div', '', '<b style="color:#2fa84f">Owned ✓</b>'); }
+          card.appendChild(b); grid.appendChild(card);
+        });
+        inner.appendChild(grid);
+      });
+    }
+    setScreen(s); render();
+  }
+  function showLog() {
+    var s = h('div', 'screen log'), inner = h('div', 'inner');
+    var topb = h('div', 'topbar'); var back = h('button', 'iconbtn', '🗺️'); back.onclick = function () { showMap(); };
+    topb.appendChild(back); topb.appendChild(h('div', 'lvname', '<span style="color:#6b421d;text-shadow:none">📖 Captain\'s Log</span>'));
+    inner.appendChild(topb);
+    inner.appendChild(h('h3', 'sectionh', 'My crew'));
+    var cc = h('div', 'crewcards');
+    function joined(n) { return save.finished || save.chapter > n || (save.chapter === n && save.step > 1); }
+    var crewJoined = { patch: true, cookie: joined(2), nell: joined(3), lou: joined(4) };
+    ['patch', 'cookie', 'nell', 'lou'].forEach(function (k) {
+      var cr = C.crew[k], ca = C.cast[k];
+      cc.appendChild(h('div', 'crewcard', crewJoined[k] ? '<div class="e">' + ca.emoji + '</div><b>' + esc(ca.name) + '</b><div>' + cr.emoji + ' ' + esc(cr.power) + '</div><div style="font-size:14px;color:#6b5a3e">' + esc(cr.desc) + '</div>' : '<div class="e">❔</div><b>Not met yet</b>'));
+    });
+    inner.appendChild(cc);
+    inner.appendChild(h('h3', 'sectionh', 'Things I discovered (' + save.facts.length + '/' + Object.keys(C.facts).length + ')'));
+    if (!save.facts.length) inner.appendChild(h('div', 'logitem', 'Finish voyages to fill your log!'));
+    Object.keys(C.facts).forEach(function (id) {
+      if (save.facts.indexOf(id) < 0) return;
+      inner.appendChild(h('div', 'logitem', '<b>' + esc(LV[id].name) + ':</b> ' + esc(C.facts[id])));
+    });
+    s.appendChild(inner); setScreen(s);
+  }
+
+  // ================= boot =================
+  window.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  window.PG = { save: function () { return save; }, showMap: showMap, playChapter: playChapter, showLevel: showLevel, showBattle: showBattle, showJigsaw: showJigsaw, showEnding: showEnding, showMarket: showMarket };
+  showTitle();
+})();
