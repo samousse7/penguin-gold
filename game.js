@@ -184,6 +184,7 @@
     b.style.zIndex = 2;
     b.onclick = function () { Snd.init(); Snd.play('click'); if (save.name) showMap(); else showName(); };
     s.appendChild(b);
+    s.appendChild(h('div', 'appver', 'Version 7'));
     setScreen(s);
   }
   function showName() {
@@ -304,6 +305,7 @@
     var box = h('div', 'gbox');
     var info = h('div', '', 'Trip day: ' + (dayIndex() + 1) + (save.firstPlay ? ' (started ' + save.firstPlay + ')' : ' (not started)') +
       ' · Chapters open: ' + allowed() + '/8 · Done: ' + save.done.length + '/8 · Stars: ' + totalStars() + '/' + maxStars());
+    info.innerHTML += '<br>Game version: 7';
     box.appendChild(info);
     function gb(label, fn) { var b = h('button', '', label); b.onclick = fn; box.appendChild(b); }
     gb('🏴‍☠️ Pirate Master: review submitted missions (' + pendingList().length + ')', function () { pirateGate(app.firstChild, function () { pirateReview(app.firstChild, pendingList(), function () { showMap(); }); }); });
