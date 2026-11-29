@@ -157,10 +157,20 @@
     }
   }
 
+  function seaHTML(extra) {
+    var w = function (cls, y, amp) {
+      var d = 'M0 ' + y; for (var i = 0; i < 8; i++) d += ' Q' + (i * 300 + 150) + ' ' + (y - amp * (i % 2 ? -1 : 1)) + ' ' + (i * 300 + 300) + ' ' + y;
+      return '<svg class="wl ' + cls + '" viewBox="0 0 2400 200" preserveAspectRatio="none"><path d="' + d + ' V200 H0 Z"/></svg>';
+    };
+    return '<div class="seascape">' + (extra || '') + w('w1', 70, 18) + w('w2', 95, 14) + w('w3', 120, 10) + '</div>';
+  }
+  function cloudsHTML() {
+    return '<div class="cl2" style="top:9%;animation-duration:70s;animation-delay:-20s"></div><div class="cl2 small" style="top:18%;animation-duration:90s;animation-delay:-55s"></div><div class="cl2" style="top:4%;animation-duration:110s;animation-delay:-80s;transform:scale(.7)"></div>';
+  }
   // ================= title / name =================
   function showTitle() {
     var s = h('div', 'screen title');
-    s.innerHTML = '<div class="waves"></div><div class="bigship">' + shipSVG(mySail(), myFlag()) + '</div>' +
+    s.innerHTML = '<div class="sunrays"></div>' + cloudsHTML() + '<div class="gulls">〰</div>' + seaHTML('<svg class="isle" viewBox="0 0 400 120"><path d="M0 120 Q60 60 140 70 Q200 30 260 72 Q330 60 400 120 Z"/><path d="M150 70 q4 -30 -6 -46 M144 24 q-16 -4 -24 6 M144 24 q14 -8 24 0 M144 24 q-6 -14 -18 -12 M144 24 q8 -12 20 -8" class="palm"/></svg>') + '<div class="bigship">' + shipSVG(mySail(), myFlag()) + '</div>' +
       '<h1>The Penguin<span>GOLD</span></h1><div class="sub">A pirate voyage from Sydney to Penguin Isle</div>';
     var b = h('button', 'btn', save.name ? 'Continue, Captain ' + esc(save.name) + ' ⛵' : 'Start the adventure ⛵');
     b.style.zIndex = 2;
@@ -170,7 +180,7 @@
   }
   function showName() {
     var s = h('div', 'screen title');
-    s.innerHTML = '<div class="waves"></div><div class="namebox"><h2 style="margin:0;font-size:30px">Ahoy! What\'s your name, Captain?</h2>' +
+    s.innerHTML = seaHTML() + '<div class="namebox"><h2 style="margin:0;font-size:30px">Ahoy! What\'s your name, Captain?</h2>' +
       '<input id="nm" maxlength="14" autocomplete="off" autocapitalize="words" placeholder="Your name"><br></div>';
     var go = h('button', 'btn green', 'That\'s me! ⚓');
     s.querySelector('.namebox').appendChild(go);
@@ -182,6 +192,7 @@
   }
 
   // ================= world map =================
+  var CH_ICON = ['🍾', '🪨', '🐋', '⛈️', '🏝️', '🐧', '🏴‍☠️', '🏆'];
   var NODES = [[775, 140], [905, 205], [895, 350], [600, 555], [290, 560], [150, 600], [745, 500], [880, 48]];
   function worldSVG() {
     var route1 = 'M775 140 L905 205 L895 350 L780 455 L600 555 L290 560 L150 600';
@@ -228,7 +239,7 @@
     C.chapters.forEach(function (ch, i) {
       var n = ch.n, st = chapterStatus(n), p = NODES[i];
       var b = h('button', 'node ' + (st === 'tomorrow' ? 'locked' : st));
-      var icon = st === 'done' ? '✓' : (st === 'current' ? n : '🔒');
+      var icon = st === 'done' ? CH_ICON[i] + '<span class="chk">✓</span>' : (st === 'current' ? CH_ICON[i] + '<span class="num">' + n + '</span>' : '🔒');
       var lbl = ch.title;
       if (st === 'done') { var cs = chapterStars(n); lbl += ' · ⭐' + cs[0] + '/' + cs[1]; }
       if (st === 'tomorrow' || st === 'locked') lbl = 'Day ' + ch.day + ' · ' + ch.title;
@@ -324,7 +335,7 @@
   }
   function showChapterIntro(ch, go) {
     var s = h('div', 'screen title');
-    s.innerHTML = '<div class="waves"></div><div class="sub" style="font-size:24px;font-weight:800;margin:0">Day ' + ch.day + ' · Chapter ' + ch.n + ' of 8</div>' +
+    s.innerHTML = seaHTML() + '<div class="sub" style="font-size:24px;font-weight:800;margin:0">Day ' + ch.day + ' · Chapter ' + ch.n + ' of 8</div>' +
       '<h1 style="font-size:clamp(40px,7vw,72px)">' + esc(ch.title) + '</h1><div class="sub">📍 ' + esc(ch.place) + '</div>' + (newMissions() ? '<div class="sub">🧭 Psst! ' + newMissions() + ' real missions are waiting on the ship. Check them on the map!</div>' : '');
     var b = h('button', 'btn', 'Set sail! ⛵'); b.style.zIndex = 2;
     b.onclick = function () { Snd.play('click'); go(); };
@@ -336,7 +347,7 @@
     if (n === 8) { showMap(); return; }
     var s = h('div', 'screen title');
     var cs = chapterStars(n), next = C.chapters[n];
-    s.innerHTML = '<div class="waves"></div><h1 style="font-size:clamp(40px,7vw,70px)">Chapter ' + n + '<span>complete!</span></h1>' +
+    s.innerHTML = seaHTML() + '<h1 style="font-size:clamp(40px,7vw,70px)">Chapter ' + n + '<span>complete!</span></h1>' +
       '<div class="sub" style="font-size:26px">⭐ ' + cs[0] + ' / ' + cs[1] + ' stars · 🧩 ' + save.pieces + ' of 8 map pieces</div>';
     var b;
     if (n + 1 <= allowed()) {
@@ -383,7 +394,7 @@
     var sky = st.night ? ['#0b1638', '#24356b'] : (SKY[chn] || SKY[1]);
     var s = h('div', 'screen scene');
     s.style.background = 'linear-gradient(' + sky[0] + ',' + sky[1] + ' 60%, #0f4c7a)';
-    s.innerHTML = '<div class="waves"></div><div class="cloud" style="top:8%;left:-10%">☁️</div><div class="cloud" style="top:20%;left:-30%;animation-delay:-12s">☁️</div>' +
+    s.innerHTML = seaHTML() + '' + cloudsHTML() + '' +
       '<div class="sceneship">' + shipSVG(mySail(), myFlag()) + '</div>' + (st.night ? starsBg() + '<div class="sun">🌙</div><div class="campfire">⛺🔥</div>' : (chn === 6 || chn === 8 ? '<div class="sun">🌅</div>' : ''));
     var who = h('div', 'who'), sp = h('div', 'speech'), nm = h('div', 'name'), tx = h('div', 'txt');
     var nx = h('button', 'btn next small', 'Next ▶');
@@ -393,7 +404,7 @@
     function show() {
       var L = lines[i], who2 = C.cast[L.who];
       who.textContent = who2.emoji; who.style.animation = 'none'; void who.offsetWidth; who.style.animation = '';
-      nm.innerHTML = T(who2.name); nm.style.background = who2.color;
+      nm.innerHTML = T(who2.name); nm.style.background = who2.color; who.style.setProperty('--ring', who2.color);
       tx.className = 'txt' + (L.who === 'letter' ? ' letter' : '');
       tx.innerHTML = T(L.text);
       nx.innerHTML = i < lines.length - 1 ? 'Next ▶' : (st.cliff ? 'Continue ▶' : 'Let\'s go! ⛵');
@@ -406,7 +417,7 @@
   function showJoin(who, done) {
     var cr = C.crew[who], cast = C.cast[who];
     var s = h('div', 'screen title');
-    s.innerHTML = '<div class="waves"></div><div class="namebox" style="z-index:2"><div style="font-size:110px">' + cast.emoji + '</div>' +
+    s.innerHTML = seaHTML() + '<div class="namebox" style="z-index:2"><div style="font-size:110px">' + cast.emoji + '</div>' +
       '<h2 style="margin:6px 0;font-size:34px">' + esc(cast.name) + ' joined your crew!</h2>' +
       '<p style="font-size:22px;margin:8px 0">Power: <b>' + cr.emoji + ' ' + esc(cr.power) + '</b></p><p style="font-size:20px;max-width:520px">' + esc(cr.desc) + '</p>' +
       '<p style="font-size:16px;color:#8a7350">Using crew help is fine, but the 3rd ⭐ is for voyages with no help.</p></div>';
@@ -417,7 +428,7 @@
     save.pieces = Math.min(8, save.pieces + 1); persist();
     var idx = save.pieces - 1;
     var s = h('div', 'screen title');
-    s.innerHTML = '<div class="waves"></div><div class="namebox" style="z-index:2"><h2 style="margin:0 0 10px;font-size:32px">🧩 Map Piece ' + save.pieces + ' of 8!</h2>' +
+    s.innerHTML = seaHTML() + '<div class="namebox" style="z-index:2"><h2 style="margin:0 0 10px;font-size:32px">🧩 Map Piece ' + save.pieces + ' of 8!</h2>' +
       '<div style="width:220px;height:220px;margin:0 auto;border-radius:12px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:starpop .7s ease">' + pieceSVG(idx) + '</div>' +
       '<p style="font-size:21px;max-width:560px;line-height:1.4">' + T(text) + '</p></div>';
     var b = h('button', 'btn', 'Keep it safe! 🧭'); b.style.zIndex = 2; b.style.marginTop = '20px';
@@ -439,7 +450,7 @@
     var back = h('button', 'iconbtn', '🗺️'), undo = h('button', 'iconbtn', '↩️'), rst = h('button', 'iconbtn', '🔄'), helpb = h('button', 'iconbtn', '❔');
     var nm = h('div', 'lvname', 'Chapter ' + chn + ' · ' + esc(lv.name));
     top.appendChild(back); top.appendChild(nm); top.appendChild(helpb); top.appendChild(undo); top.appendChild(rst);
-    var body = h('div', 'lvbody'), bw = h('div', 'boardwrap'), board = h('div', 'board');
+    var body = h('div', 'lvbody'), bw = h('div', 'boardwrap'), board = h('div', 'board' + (land ? '' : ' seaboard'));
     var tilesEl = h('div', ''), itemsEl = h('div', ''), fogEl = h('div', '');
     var ship = h('div', 'ship'), shipInner = h('div', 'inner', land ? '<div class="walker">🧒</div>' : shipSVG(mySail(), myFlag()));
     ship.appendChild(shipInner);
@@ -502,6 +513,18 @@
     function place(el, x, y) { el.style.transform = 'translate(' + (x * ts) + 'px,' + (y * ts) + 'px)'; }
     function face(d) { if (d === 'W') shipInner.style.transform = 'scaleX(-1)'; else if (d === 'E') shipInner.style.transform = ''; }
 
+    function isLandAt(x, y) {
+      if (x < 0 || y < 0 || x >= info.w || y >= info.h) return true;
+      var c = info.grid[y][x]; return c === 'T' || c === 'L';
+    }
+    function corners(x, y) {
+      var r = Math.round(ts * 0.38) + 'px';
+      var n = isLandAt(x, y - 1), so = isLandAt(x, y + 1), w = isLandAt(x - 1, y), e = isLandAt(x + 1, y);
+      var k = Math.max(3, Math.round(ts * 0.09)) + 'px', sh = [];
+      if (!n) sh.push('inset 0 ' + k + ' 0 #f4e0a2'); if (!so) sh.push('inset 0 -' + k + ' 0 #f4e0a2');
+      if (!w) sh.push('inset ' + k + ' 0 0 #f4e0a2'); if (!e) sh.push('inset -' + k + ' 0 0 #f4e0a2');
+      return 'border-radius:' + (!n && !w ? r : 0) + ' ' + (!n && !e ? r : 0) + ' ' + (!so && !e ? r : 0) + ' ' + (!so && !w ? r : 0) + ';' + (sh.length ? 'box-shadow:' + sh.join(',') + ';' : '');
+    }
     function renderTiles() {
       var html = '', items = '', fog = '', high = E.tideHigh(lv, st.turn);
       for (var y = 0; y < info.h; y++) for (var x = 0; x < info.w; x++) {
@@ -536,7 +559,8 @@
           cls += ' t-water tog ' + (up ? 'up' : 'ghost'); inner = '<span>' + skin + '</span>';
         }
         else { cls += ' t-water' + ((x + y) % 2 ? ' alt' : ''); }
-        html += '<div class="' + cls + '" style="' + pos + '">' + inner + '</div>';
+        var rad = ((c === 'T' || c === 'L') && !cave) ? corners(x, y) : '';
+        html += '<div class="' + cls + '" style="' + pos + ';' + rad + '">' + inner + '</div>';
         if (lv.fog && !revealed[key(x, y)]) fog += '<div class="fog" style="' + pos + '">' + (cave ? '?' : '☁️') + '</div>';
       }
       info.coins.forEach(function (p, i) { if (!(st.coins & (1 << i))) items += itemHTML(p, 'coin', '🪙'); });
@@ -1739,7 +1763,7 @@
     var list = C.missions.filter(function (m) { return m.day === day; });
     var s = h('div', 'screen scene briefing');
     s.style.background = 'linear-gradient(#bfe6ff, #5fb2ef 60%, #0f4c7a)';
-    s.innerHTML = '<div class="waves"></div>';
+    s.innerHTML = seaHTML() + '';
     var card = h('div', 'brief');
     card.innerHTML = '<div class="bhead">🦜 SQUAWK! Real missions for today!</div>' +
       '<p>Captain ' + esc(save.name) + ', the game is on THIS iPad... but the adventure is also on the <b>real ship</b>! Here are your missions for ' + (day === 1 ? 'today' : 'Day ' + day) + ':</p>' +

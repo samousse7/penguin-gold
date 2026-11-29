@@ -1,7 +1,7 @@
 /* Offline cache for The Penguin Gold */
-var CACHE = 'penguin-gold-v4';
-var FILES = ['./', './index.html', './style.css?v=4', './engine.js?v=4', './levels.js?v=4', './content.js?v=4', './game.js?v=4',
-  './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+var CACHE = 'penguin-gold-v5';
+var FILES = ['./', './index.html', './style.css?v=5', './engine.js?v=5', './levels.js?v=5', './content.js?v=5', './game.js?v=5',
+  './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './fonts/fredoka-latin-600-normal.woff2', './fonts/fredoka-latin-700-normal.woff2', './fonts/nunito-latin-600-normal.woff2', './fonts/nunito-latin-800-normal.woff2'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
