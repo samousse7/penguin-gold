@@ -409,6 +409,38 @@
       finds: ['🥾 Bess\'s smelly old boot!', '🪙 a gold coin!', '🧰 THE TREASURE CHEST!'] }
   };
 
+
+  function M(id, day, e, t, d, photo) { return { id: id, day: day, e: e, t: t, d: d, photo: !!photo }; }
+  C.missionDays = { 1: 'Leaving Sydney', 2: 'At sea', 3: 'Phillip Island', 4: 'Heading home', 5: 'Home again' };
+  C.missions = [
+    M('m1a', 1, '🌉', 'Bridge spotter', 'As the ship leaves, spot the Sydney Harbour Bridge. Remember its nickname? The Coathanger!', 1),
+    M('m1b', 1, '🦺', 'Safety first', 'With a grown-up, find your muster station or the lifeboats. Real captains always know where they are.'),
+    M('m1c', 1, '🗺️', 'Ship navigator', 'Find a map of the ship and show where your cabin is.'),
+    M('m1d', 1, '🪨', 'Through the Heads', 'Watch the ship sail out between North Head and South Head, just like in Chapter 2. Wave goodbye!', 1),
+    M('m1e', 1, '🌊', 'The wake', 'Look off the back of the ship and find the long white trail it leaves in the water.', 1),
+    M('m1f', 1, '✨', 'Real star finder', 'Tonight, go outside with a grown-up and look for the real Southern Cross. (Clouds happen: trying counts!)'),
+    M('m2a', 2, '⚓', 'Bow and stern', 'Find the very front of the ship (the bow) and the very back (the stern).'),
+    M('m2b', 2, '🌬️', 'Wind check', 'Go on deck and feel the wind on your face. Which way is it blowing? In the game you\'d sail WITH it!'),
+    M('m2c', 2, '🔢', 'Deck counter', 'How many decks does the ship have? Look for the numbers next to the lifts.'),
+    M('m2d', 2, '🐦', 'Seabird spotter', 'Spot a seabird flying over the open ocean. Far from land, that\'s a strong flyer!', 1),
+    M('m2e', 2, '🐬', 'Big blue lookout', 'Be Lookout Lou for 5 minutes: watch the sea for dolphins, seals or whales. Even if they hide, you tried!'),
+    M('m2f', 2, '👋', 'Meet the crew', 'Ask a crew member what their job on the ship is.'),
+    M('m3a', 3, '🏝️', 'Land ho!', 'Try to be the first in your family to spot Phillip Island, the real Penguin Isle!', 1),
+    M('m3b', 3, '🛳️', 'Tiny people', 'Look at your big ship from far away. How small do the people on it look?', 1),
+    M('m3c', 3, '🐚', 'Shell detective', 'Find a shell on the beach, take a photo, and leave it there for the penguins.', 1),
+    M('m3d', 3, '🐧', 'Penguin spotter', 'See a real little penguin, or a penguin picture or statue on the island.', 1),
+    M('m3e', 3, '🦭', 'Wild watch', 'Spot a seal, a koala, a wallaby or a shearwater bird.'),
+    M('m3f', 3, '🧭', 'Find south for real', 'Tonight, find the Southern Cross and point towards south, like in the game!'),
+    M('m4a', 4, '🌅', 'Sky painter', 'Watch a sunrise or a sunset over the sea.', 1),
+    M('m4b', 4, '📍', 'Where are we?', 'With a grown-up, find where the ship is right now on a map (some cabin TVs show it).'),
+    M('m4c', 4, '👣', 'Deck walker', 'Count your steps from one end of the top deck to the other.'),
+    M('m4d', 4, '🚩', 'Flag hunter', 'Find a flag on the ship. Which country is it from?', 1),
+    M('m4e', 4, '✏️', 'Captain\'s drawing', 'Draw your favourite moment of the trip, then take a photo of your drawing.', 1),
+    M('m4f', 4, '🙏', 'Thank the crew', 'Say thank you to a crew member who helped you this week.'),
+    M('m5a', 5, '🏙️', 'Home through the Heads', 'Early this morning, watch the ship sail back in through the Heads to Sydney.', 1),
+    M('m5b', 5, '🏆', 'Tell the tale', 'Tell someone the whole story of your voyage, from the bottle to the Penguin Gold!')
+  ];
+
   C.markets = {
     sydney: {
       title: 'Sydney Market', from: 'Sydney', to: 'Penguin Isle', hold: 5, startPurse: 10,
@@ -449,6 +481,8 @@
     { id: 'flag-parrot', kind: 'flag', name: 'Parrot flag', price: 15, emoji: '🦜' },
     { id: 'flag-star', kind: 'flag', name: 'Star flag', price: 15, emoji: '⭐' },
     { id: 'flag-whale', kind: 'flag', name: 'Whale flag', price: 20, emoji: '🐳' },
+    { id: 'flag-explorer', kind: 'flag', name: 'Real Explorer flag', price: 0, emoji: '🧭', missions: 8, desc: 'Earned with 8 real missions' },
+    { id: 'sail-explorer', kind: 'sail', name: 'Real Explorer sails', price: 0, color: '#1fb5a8', missions: 16, desc: 'Earned with 16 real missions' },
     { id: 'up-food', kind: 'upgrade', name: 'Bigger food barrels', price: 25, emoji: '🛢️', desc: '+1 food on every voyage' },
     { id: 'up-balls', kind: 'upgrade', name: 'Extra cannonballs', price: 20, emoji: '💣', desc: 'Start sea battles with 2 more cannonballs' }
   ];

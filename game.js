@@ -23,7 +23,7 @@
       v: 2, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
       pieces: 0, facts: [], trade: { purse: 10, cargo: null, market: null, paid: 0 }, tradeGold: 0, bonusGold: 0,
       spent: 0, owned: ['sail-white', 'flag-skull'], sail: 'sail-white', flag: 'flag-skull',
-      extraUnlock: 0, muted: false, battles: {}, finished: false
+      extraUnlock: 0, muted: false, battles: {}, finished: false, missions: {}
     };
   }
   var save;
@@ -33,7 +33,7 @@
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
   function gold() {
     var g = 0; for (var id in save.coins) g += save.coins[id];
-    return g + save.tradeGold + save.bonusGold - save.spent;
+    return g + save.tradeGold + save.bonusGold + Object.keys(save.missions || {}).length * 3 - save.spent;
   }
   function totalStars() { var n = 0; for (var id in save.stars) n += save.stars[id].filter(Boolean).length; return n; }
   function maxStars() { var n = 0; C.chapters.forEach(function (ch) { ch.steps.forEach(function (st) { if (st.t === 'level') n += 3; }); }); return n; }
@@ -258,7 +258,9 @@
     }
     var yard = h('button', 'btn blue small', '⚓ Shipyard'); yard.onclick = function () { Snd.play('click'); showYard(); };
     var log = h('button', 'btn blue small', '📖 Captain\'s Log'); log.onclick = function () { Snd.play('click'); showLog(); };
-    bar.appendChild(yard); bar.appendChild(log);
+    var nm = newMissions();
+    var mis = h('button', 'btn small', '🧭 Real missions' + (nm ? ' <span class="badge">' + nm + '</span>' : '')); mis.onclick = function () { Snd.play('click'); showMissions(); };
+    bar.appendChild(mis); bar.appendChild(yard); bar.appendChild(log);
     s.appendChild(bar);
 
     var note = null;
@@ -288,7 +290,7 @@
     gb('🔓 Open the next chapter now', function () { save.extraUnlock++; persist(); showMap('🔓 One more chapter is open.'); });
     gb('📅 Restart the day counter from today (keeps progress)', function () { save.firstPlay = todayStr(); save.extraUnlock = 0; persist(); showMap('📅 Day counter restarted: today is Day 1.'); });
     gb('🗑️ Erase everything and start over', function () {
-      if (confirm('Erase all progress, gold and the captain\'s name?')) { save = freshSave(); persist(); showTitle(); }
+      if (confirm('Erase all progress, gold, photos and the captain\'s name?')) { save = freshSave(); persist(); DB.clear(); showTitle(); }
     });
     d.appendChild(box);
     return d;
@@ -321,7 +323,7 @@
   function showChapterIntro(ch, go) {
     var s = h('div', 'screen title');
     s.innerHTML = '<div class="waves"></div><div class="sub" style="font-size:24px;font-weight:800;margin:0">Day ' + ch.day + ' · Chapter ' + ch.n + ' of 8</div>' +
-      '<h1 style="font-size:clamp(40px,7vw,72px)">' + esc(ch.title) + '</h1><div class="sub">📍 ' + esc(ch.place) + '</div>';
+      '<h1 style="font-size:clamp(40px,7vw,72px)">' + esc(ch.title) + '</h1><div class="sub">📍 ' + esc(ch.place) + '</div>' + (newMissions() ? '<div class="sub">🧭 Psst! ' + newMissions() + ' real missions are waiting on the ship. Check them on the map!</div>' : '');
     var b = h('button', 'btn', 'Set sail! ⛵'); b.style.zIndex = 2;
     b.onclick = function () { Snd.play('click'); go(); };
     s.appendChild(b); setScreen(s); Snd.play('piece');
@@ -340,6 +342,7 @@
       b.onclick = function () { playChapter(n + 1); };
     } else {
       s.appendChild(h('div', 'sub', '🌙 <b>' + esc(next.title) + '</b> opens tomorrow. What will happen next...?'));
+      if (newMissions()) s.appendChild(h('div', 'sub', '🧭 You still have <b>' + newMissions() + ' real missions</b> to do on the ship today!'));
       b = h('button', 'btn', 'Back to the map 🗺️');
       b.onclick = function () { showMap(); };
     }
@@ -1033,9 +1036,11 @@
       var c = h('div', 'screen ending');
       c.innerHTML = '<div class="cert"><div style="font-size:60px">🏆</div><h2>Certificate of Bravery</h2><p style="font-size:20px">This certifies that</p>' +
         '<div class="nm">Captain ' + esc(save.name) + '</div><p style="font-size:20px;line-height:1.5">sailed from Sydney to Penguin Isle and back, rescued the lost penguin chicks, outsmarted Barnacle Bess and found the legendary <b>Penguin Gold</b>.</p>' +
-        '<p style="font-size:22px;font-weight:900">⭐ ' + totalStars() + ' / ' + maxStars() + ' stars · 🪙 ' + gold() + ' gold</p><p style="font-size:16px;color:#8a7350">' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' · signed: Patch 🦜, Cookie, Nell, Lou (and Bess)</p></div>';
+        '<p style="font-size:20px;font-weight:900">🧭 ' + missionCount() + ' real missions on the cruise</p><div class="certphotos"></div><p style="font-size:22px;font-weight:900">⭐ ' + totalStars() + ' / ' + maxStars() + ' stars · 🪙 ' + gold() + ' gold</p><p style="font-size:16px;color:#8a7350">' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' · signed: Patch 🦜, Cookie, Nell, Lou (and Bess)</p></div>';
       var b = h('button', 'btn green', 'Back to the map 🗺️'); b.style.marginTop = '20px';
       b.onclick = done; c.appendChild(b); setScreen(c); confetti(c, 80);
+      var strip = c.querySelector('.certphotos'), shown = 0;
+      C.missions.forEach(function (m) { DB.get(m.id).then(function (url) { if (url && shown < 8) { shown++; var im = new Image(); im.src = url; strip.appendChild(im); } }); });
     }
   }
 
@@ -1505,6 +1510,165 @@
     actSay(talk, 'patch', 'North is up, East is right, South is down, West is left. Count the steps on the squares!');
   }
 
+  // ================= real explorer missions =================
+  var DB = {
+    db: null,
+    open: function () {
+      return new Promise(function (res) {
+        if (DB.db) return res(DB.db);
+        try {
+          var r = indexedDB.open('penguin-gold', 1);
+          r.onupgradeneeded = function () { r.result.createObjectStore('photos'); };
+          r.onsuccess = function () { DB.db = r.result; res(DB.db); };
+          r.onerror = function () { res(null); };
+        } catch (e) { res(null); }
+      });
+    },
+    put: function (k, v) {
+      return DB.open().then(function (db) {
+        if (!db) return false;
+        return new Promise(function (res) { var tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(v, k); tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); }; });
+      });
+    },
+    get: function (k) {
+      return DB.open().then(function (db) {
+        if (!db) return null;
+        return new Promise(function (res) { var rq = db.transaction('photos').objectStore('photos').get(k); rq.onsuccess = function () { res(rq.result || null); }; rq.onerror = function () { res(null); }; });
+      });
+    },
+    clear: function () {
+      return DB.open().then(function (db) {
+        if (!db) return;
+        return new Promise(function (res) { var tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').clear(); tx.oncomplete = res; tx.onerror = res; });
+      });
+    }
+  };
+  function shrinkPhoto(file) {
+    return new Promise(function (res) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var m = 720, sc = Math.min(1, m / Math.max(img.width, img.height));
+          var c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          res(c.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = function () { res(null); };
+        img.src = fr.result;
+      };
+      fr.onerror = function () { res(null); };
+      fr.readAsDataURL(file);
+    });
+  }
+  function missionCount() { return Object.keys(save.missions || {}).length; }
+  function missionDayOpen(d) {
+    if (d === 5) return dayIndex() >= 4 || save.finished;
+    return d <= Math.ceil(allowed() / 2);
+  }
+  function newMissions() {
+    var n = 0;
+    C.missions.forEach(function (m) { if (missionDayOpen(m.day) && !save.missions[m.id]) n++; });
+    return n;
+  }
+  function checkExplorerRewards(root) {
+    C.shop.forEach(function (it) {
+      if (it.missions && missionCount() >= it.missions && save.owned.indexOf(it.id) < 0) {
+        save.owned.push(it.id); persist();
+        if (root) toast(root, '🎁 You earned the ' + it.name + '! Find them at the Shipyard.');
+      }
+    });
+  }
+  function grownupGate(root, onOk) {
+    var a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4), typed = '';
+    var o = h('div', 'overlay'), c = h('div', 'card');
+    c.innerHTML = '<h2>🧑 Grown-up check</h2><p>Did the captain really do it? A grown-up answers:</p><p style="font-size:34px;font-weight:900">' + a + ' × ' + b + ' = <span class="gate">?</span></p>';
+    var pad = h('div', 'gatepad');
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].forEach(function (k) {
+      var bt = h('button', 'gatek' + (k === '✓' ? ' ok' : ''), String(k));
+      bt.onclick = function () {
+        if (k === '⌫') typed = typed.slice(0, -1);
+        else if (k === '✓') {
+          if (+typed === a * b) { o.remove(); onOk(); return; }
+          typed = ''; Snd.play('bump'); c.querySelector('.gate').classList.add('bad');
+        } else if (typed.length < 3) typed += k;
+        c.querySelector('.gate').textContent = typed || '?';
+        if (k !== '✓') c.querySelector('.gate').classList.remove('bad');
+      };
+      pad.appendChild(bt);
+    });
+    c.appendChild(pad);
+    var row = h('div', 'row'), cancel = h('button', 'btn grey small', 'Not yet');
+    cancel.onclick = function () { o.remove(); };
+    row.appendChild(cancel); c.appendChild(row); o.appendChild(c); root.appendChild(o);
+  }
+  function showMissions(day) {
+    var s = h('div', 'screen missions'), inner = h('div', 'inner');
+    s.appendChild(inner);
+    if (!day) { day = 1; for (var d = 1; d <= 5; d++) if (missionDayOpen(d)) day = d; }
+    function render() {
+      inner.innerHTML = '';
+      var topb = h('div', 'topbar'); var back = h('button', 'iconbtn', '🗺️'); back.onclick = function () { showMap(); };
+      topb.appendChild(back);
+      topb.appendChild(h('div', 'lvname', '<span style="color:#0f4c7a;text-shadow:none">🧭 Real Explorer Missions</span>'));
+      topb.appendChild(h('div', 'pill', '✅ ' + missionCount() + '/' + C.missions.length));
+      inner.appendChild(topb);
+      inner.appendChild(h('div', 'mintro', 'These missions happen on the <b>real ship</b>! Do them during the cruise, take a photo if you like, then ask a grown-up to tick them off. Each one gives <b>+3 🪙</b>. Photos stay on this iPad.'));
+      var tabs = h('div', 'mtabs');
+      for (var d = 1; d <= 5; d++) {
+        (function (d) {
+          var open = missionDayOpen(d), done = C.missions.filter(function (m) { return m.day === d && save.missions[m.id]; }).length,
+            tot = C.missions.filter(function (m) { return m.day === d; }).length;
+          var t = h('button', 'mtab' + (d === day ? ' on' : '') + (open ? '' : ' locked'), (open ? '' : '🔒 ') + 'Day ' + d + '<small>' + esc(C.missionDays[d]) + ' · ' + done + '/' + tot + '</small>');
+          t.onclick = function () { if (!open) { toast(s, '🔒 These missions open on Day ' + d + '.'); return; } day = d; Snd.play('click'); render(); };
+          tabs.appendChild(t);
+        })(d);
+      }
+      inner.appendChild(tabs);
+      var list = h('div', 'mlist');
+      C.missions.filter(function (m) { return m.day === day; }).forEach(function (m) {
+        var done = !!save.missions[m.id];
+        var card = h('div', 'mcard' + (done ? ' done' : ''));
+        card.innerHTML = '<div class="me">' + m.e + '</div><div class="mt"><b>' + esc(m.t) + '</b><div>' + esc(m.d) + '</div></div><div class="mph"></div>';
+        var actions = h('div', 'mact');
+        if (m.photo || done) {
+          var lab = h('label', 'btn blue small', '📸 ' + (m.photo ? 'Photo' : 'Photo'));
+          var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+          inp.onchange = function () {
+            var f = inp.files && inp.files[0]; if (!f) return;
+            shrinkPhoto(f).then(function (url) { if (!url) { toast(s, 'Hmm, that photo didn\'t work. Try again!'); return; } return DB.put(m.id, url).then(function () { Snd.play('piece'); render(); }); });
+          };
+          lab.appendChild(inp); actions.appendChild(lab);
+        }
+        if (!done) {
+          var ok = h('button', 'btn green small', '✅ Done!');
+          ok.onclick = function () {
+            grownupGate(s, function () {
+              save.missions[m.id] = todayStr(); persist(); Snd.play('win'); confetti(s, 50);
+              toast(s, '🧭 Mission complete: +3 🪙!'); checkExplorerRewards(s); render();
+            });
+          };
+          actions.appendChild(ok);
+        } else actions.appendChild(h('div', 'mdone', '✅ Done'));
+        card.appendChild(actions);
+        list.appendChild(card);
+        DB.get(m.id).then(function (url) {
+          if (!url) return;
+          var im = new Image(); im.src = url; im.className = 'mthumb';
+          im.onclick = function () { var o = h('div', 'overlay'); var big = new Image(); big.src = url; big.className = 'mbig'; o.appendChild(big); o.onclick = function () { o.remove(); }; s.appendChild(o); };
+          card.querySelector('.mph').appendChild(im);
+        });
+      });
+      inner.appendChild(list);
+      var rew = C.shop.filter(function (it) { return it.missions; }).map(function (it) {
+        var got = save.owned.indexOf(it.id) >= 0;
+        return '<span class="mrew' + (got ? ' got' : '') + '">' + (it.emoji || '⛵') + ' ' + esc(it.name) + ': ' + (got ? 'earned!' : it.missions + ' missions') + '</span>';
+      }).join(' ');
+      inner.appendChild(h('div', 'mrewards', '🎁 Rewards: ' + rew));
+    }
+    setScreen(s); render();
+  }
+
   // ================= shipyard / log =================
   function showYard() {
     var s = h('div', 'screen yard'), inner = h('div', 'inner');
@@ -1524,7 +1688,9 @@
           var sw = it.kind === 'sail' ? '<div class="sw" style="background:' + (it.color === 'rainbow' ? 'linear-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db)' : it.color) + ';border:2px solid rgba(0,0,0,.15)"></div>' : '<div class="sw">' + it.emoji + '</div>';
           var card = h('div', 'shopitem' + (on ? ' on' : ''), sw + '<div class="n">' + esc(it.name) + '</div><div class="d">' + esc(it.desc || '') + '</div>');
           var b;
-          if (!owned) {
+          if (!owned && it.missions) {
+            b = h('button', 'btn small grey', '🔒 ' + it.missions + ' real missions'); b.onclick = function () { showMissions(); };
+          } else if (!owned) {
             b = h('button', 'btn small', 'Buy ' + it.price + ' 🪙'); b.disabled = gold() < it.price;
             b.onclick = function () { if (gold() < it.price) return; save.spent += it.price; save.owned.push(it.id); if (it.kind === 'sail') save.sail = it.id; if (it.kind === 'flag') save.flag = it.id; persist(); Snd.play('coin'); render(); };
           } else if (it.kind !== 'upgrade') {
@@ -1564,6 +1730,6 @@
   // ================= boot =================
   window.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
-  window.PG = { showActivity: showActivity, save: function () { return save; }, showMap: showMap, playChapter: playChapter, showLevel: showLevel, showBattle: showBattle, showJigsaw: showJigsaw, showEnding: showEnding, showMarket: showMarket };
+  window.PG = { showMissions: showMissions, showActivity: showActivity, save: function () { return save; }, showMap: showMap, playChapter: playChapter, showLevel: showLevel, showBattle: showBattle, showJigsaw: showJigsaw, showEnding: showEnding, showMarket: showMarket };
   showTitle();
 })();
