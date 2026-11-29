@@ -77,6 +77,7 @@
           S('patch', 'Penguin Gold?! Squawk! Pack the snacks, Captain, we\'re going!'),
           S('patch', 'I\'m Patch, your parrot. If you get stuck, tap me and I\'ll whisper a hint. But real captains try first!')
         ] },
+        { t: 'briefing', day: 1 },
         { t: 'level', id: '1-1' },
         { t: 'level', id: '1-2' },
         { t: 'scene', lines: [
@@ -147,6 +148,7 @@
     {
       n: 3, day: 2, title: 'Whale Highway', place: 'The open sea',
       steps: [
+        { t: 'briefing', day: 2 },
         { t: 'scene', lines: [
           S('nell', 'Good morning, Captain! Time to tell you my secret skill.'),
           S('nell', 'If the wind is ever against us, I can get the crew rowing. One square, any direction!')
@@ -217,6 +219,7 @@
     {
       n: 5, day: 3, title: 'Penguin Isle', place: 'Western Port',
       steps: [
+        { t: 'briefing', day: 3 },
         { t: 'scene', lines: [
           S('nell', 'Good morning! Today we sail past Wilsons Promontory, the very bottom of mainland Australia.'),
           S('lou', 'And there\'s still fog out there. Keep your eyes open!')
@@ -308,6 +311,7 @@
     {
       n: 7, day: 4, title: 'The Chase', place: 'Bass Strait',
       steps: [
+        { t: 'briefing', day: 4 },
         { t: 'scene', lines: [
           S('lou', 'Black sails, dead ahead! Bess turned around... she\'s coming after US!'),
           S('nell', 'She wants our map pieces. She moves 1 square every turn. With the wind behind us, we move 2!'),
@@ -410,35 +414,36 @@
   };
 
 
-  function M(id, day, e, t, d, photo) { return { id: id, day: day, e: e, t: t, d: d, photo: !!photo }; }
+  // kind: 'photo' (submit a photo), 'answer' (type an answer), 'tick' (just do it)
+  function M(id, day, e, t, d, kind, q) { return { id: id, day: day, e: e, t: t, d: d, kind: kind || 'tick', q: q || '' }; }
   C.missionDays = { 1: 'Leaving Sydney', 2: 'At sea', 3: 'Phillip Island', 4: 'Heading home', 5: 'Home again' };
   C.missions = [
-    M('m1a', 1, '🌉', 'Bridge spotter', 'As the ship leaves, spot the Sydney Harbour Bridge. Remember its nickname? The Coathanger!', 1),
-    M('m1b', 1, '🦺', 'Safety first', 'With a grown-up, find your muster station or the lifeboats. Real captains always know where they are.'),
-    M('m1c', 1, '🗺️', 'Ship navigator', 'Find a map of the ship and show where your cabin is.'),
-    M('m1d', 1, '🪨', 'Through the Heads', 'Watch the ship sail out between North Head and South Head, just like in Chapter 2. Wave goodbye!', 1),
-    M('m1e', 1, '🌊', 'The wake', 'Look off the back of the ship and find the long white trail it leaves in the water.', 1),
-    M('m1f', 1, '✨', 'Real star finder', 'Tonight, go outside with a grown-up and look for the real Southern Cross. (Clouds happen: trying counts!)'),
-    M('m2a', 2, '⚓', 'Bow and stern', 'Find the very front of the ship (the bow) and the very back (the stern).'),
-    M('m2b', 2, '🌬️', 'Wind check', 'Go on deck and feel the wind on your face. Which way is it blowing? In the game you\'d sail WITH it!'),
-    M('m2c', 2, '🔢', 'Deck counter', 'How many decks does the ship have? Look for the numbers next to the lifts.'),
-    M('m2d', 2, '🐦', 'Seabird spotter', 'Spot a seabird flying over the open ocean. Far from land, that\'s a strong flyer!', 1),
-    M('m2e', 2, '🐬', 'Big blue lookout', 'Be Lookout Lou for 5 minutes: watch the sea for dolphins, seals or whales. Even if they hide, you tried!'),
-    M('m2f', 2, '👋', 'Meet the crew', 'Ask a crew member what their job on the ship is.'),
-    M('m3a', 3, '🏝️', 'Land ho!', 'Try to be the first in your family to spot Phillip Island, the real Penguin Isle!', 1),
-    M('m3b', 3, '🛳️', 'Tiny people', 'Look at your big ship from far away. How small do the people on it look?', 1),
-    M('m3c', 3, '🐚', 'Shell detective', 'Find a shell on the beach, take a photo, and leave it there for the penguins.', 1),
-    M('m3d', 3, '🐧', 'Penguin spotter', 'See a real little penguin, or a penguin picture or statue on the island.', 1),
-    M('m3e', 3, '🦭', 'Wild watch', 'Spot a seal, a koala, a wallaby or a shearwater bird.'),
-    M('m3f', 3, '🧭', 'Find south for real', 'Tonight, find the Southern Cross and point towards south, like in the game!'),
-    M('m4a', 4, '🌅', 'Sky painter', 'Watch a sunrise or a sunset over the sea.', 1),
-    M('m4b', 4, '📍', 'Where are we?', 'With a grown-up, find where the ship is right now on a map (some cabin TVs show it).'),
-    M('m4c', 4, '👣', 'Deck walker', 'Count your steps from one end of the top deck to the other.'),
-    M('m4d', 4, '🚩', 'Flag hunter', 'Find a flag on the ship. Which country is it from?', 1),
-    M('m4e', 4, '✏️', 'Captain\'s drawing', 'Draw your favourite moment of the trip, then take a photo of your drawing.', 1),
-    M('m4f', 4, '🙏', 'Thank the crew', 'Say thank you to a crew member who helped you this week.'),
-    M('m5a', 5, '🏙️', 'Home through the Heads', 'Early this morning, watch the ship sail back in through the Heads to Sydney.', 1),
-    M('m5b', 5, '🏆', 'Tell the tale', 'Tell someone the whole story of your voyage, from the bottle to the Penguin Gold!')
+    M('m1a', 1, '🌉', 'Bridge spotter', 'As the ship leaves, take a photo of the Sydney Harbour Bridge. Remember its nickname? The Coathanger!', 'photo'),
+    M('m1b', 1, '🦺', 'Muster station', 'With a grown-up, find your muster station sign and take a photo of it. Real captains always know where to go!', 'photo'),
+    M('m1c', 1, '🗺️', 'Deck map hunt: my cabin', 'Find a deck map of the ship (near the lifts or stairs). Find your cabin on it.', 'answer', 'Which deck is your cabin on?'),
+    M('m1d', 1, '🪨', 'Through the Heads', 'Take a photo as the ship sails out between North Head and South Head, just like in Chapter 2!', 'photo'),
+    M('m1e', 1, '👨‍👩‍👦', 'The whole crew', 'Every captain needs a crew photo! Take a family photo on the deck.', 'photo'),
+    M('m1f', 1, '✨', 'Real star finder', 'Tonight, go outside with a grown-up and look for the real Southern Cross. (Clouds happen: trying counts!)', 'tick'),
+    M('m2a', 2, '🥦', 'Sailor\'s veggies', 'Long ago, sailors got sick on long voyages when they had no fresh fruit or veggies. Take a photo of yourself eating a vegetable!', 'photo'),
+    M('m2b', 2, '🌬️', 'Wind check', 'Go on deck and feel the wind on your face. In the game you\'d sail WITH it!', 'answer', 'Which way was the wind blowing? (towards the front, the back, or the side of the ship?)'),
+    M('m2c', 2, '🏊', 'Deck map hunt: the pool', 'Use a deck map to find a swimming pool on the ship. Then go and see it!', 'answer', 'Which deck is the pool on?'),
+    M('m2d', 2, '🌊', 'The wake', 'Look off the back of the ship and photograph the long white trail it leaves in the water.', 'photo'),
+    M('m2e', 2, '🐬', 'Big blue lookout', 'Be Lookout Lou for 5 minutes: watch the sea for dolphins, whales or seabirds. Even if they hide, you tried!', 'tick'),
+    M('m2f', 2, '👋', 'Meet the crew', 'Ask a crew member what their job on the ship is.', 'answer', 'What job does the crew member do?'),
+    M('m3a', 3, '🏝️', 'Land ho!', 'Try to be the first in your family to spot Phillip Island from the ship: the real Penguin Isle! Take a photo.', 'photo'),
+    M('m3b', 3, '🏴‍☠️', 'Pirate pose', 'Do your best pirate pose on deck with the island behind you. Arrr! Ask a grown-up to take the photo.', 'photo'),
+    M('m3c', 3, '👋', 'Hello, penguins!', 'The little penguins are hiding in their burrows all day. Wave hello to them from the ship!', 'tick'),
+    M('m3d', 3, '🐧', 'Penguin artist', 'Draw a little penguin (they\'re only as tall as a ruler!) and take a photo of your drawing.', 'photo'),
+    M('m3e', 3, '🔭', 'Island lookout', 'From the deck, look around the island for a lighthouse, a boat, a beach or a seabird.', 'answer', 'What did you spot near the island?'),
+    M('m3f', 3, '🧭', 'Find south for real', 'Tonight, find the Southern Cross and point towards south, like in the game!', 'tick'),
+    M('m4a', 4, '🌅', 'Sky painter', 'Take a photo of a sunrise or a sunset over the sea.', 'photo'),
+    M('m4b', 4, '🍽️', 'Cookie\'s challenge', 'Be brave like a pirate: try a food you have never eaten before!', 'answer', 'What new food did you try? Yum or yuck?'),
+    M('m4c', 4, '🎭', 'Deck map hunt: secret spot', 'On the deck map, find the theatre (or the kids club, or the library). Then find it for real!', 'answer', 'What did you find, and on which deck?'),
+    M('m4d', 4, '🚩', 'Flag hunter', 'Find a flag on the ship and take a photo of it.', 'photo'),
+    M('m4e', 4, '✏️', 'Captain\'s drawing', 'Draw your favourite moment of the trip, then take a photo of your drawing.', 'photo'),
+    M('m4f', 4, '🙏', 'Thank the crew', 'Say thank you to a crew member who helped you this week.', 'tick'),
+    M('m5a', 5, '🏙️', 'Home through the Heads', 'Early this morning, take a photo as the ship sails back in through the Heads to Sydney.', 'photo'),
+    M('m5b', 5, '🏆', 'Tell the tale', 'Tell someone the whole story of your voyage, from the bottle to the Penguin Gold!', 'tick')
   ];
 
   C.markets = {

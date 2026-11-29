@@ -452,3 +452,20 @@ button { font-family: var(--font); cursor: pointer; border: none; touch-action: 
 .gate.bad { color: var(--red); }
 .certphotos { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
 .certphotos img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 3px solid #fff; box-shadow: 0 3px 6px rgba(0,0,0,.25); }
+.mcard.pending { background: #fff6d6; }
+.mk { display: inline-block; font-size: 13px; font-weight: 800; color: #8a7350; background: #f3ead2; border-radius: 8px; padding: 1px 8px; margin-bottom: 3px; }
+.mt b { display: block; }
+.mwait { font-weight: 900; color: #b8820f; font-size: 18px; }
+.mnote { margin-top: 6px; color: var(--red); font-weight: 800; }
+.pmbtn { display: block; width: 100%; margin: 0 0 12px; background: linear-gradient(#3a3a3a, #111); color: #fff; box-shadow: 0 5px 0 #000; }
+.pmhead { font-weight: 900; color: #fff; background: #222; border-radius: 10px; padding: 6px 12px; display: inline-block; margin-bottom: 8px; }
+.pmimg { max-width: 100%; max-height: 45vh; border-radius: 14px; border: 6px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.pmans { font-size: 20px; background: #fff; border-radius: 14px; padding: 10px; }
+.ansin { font-family: var(--font); font-size: 26px; padding: 10px 14px; border-radius: 14px; border: 3px solid #d8c18a; width: 100%; text-align: center; margin-top: 6px; }
+.brief { background: var(--paper); border-radius: 26px; padding: 20px 24px; width: min(760px, 94vw); box-shadow: 0 10px 30px rgba(0,0,0,.35); position: relative; z-index: 2; margin: auto; font-size: 19px; line-height: 1.4; max-height: 92vh; overflow-y: auto; }
+.brief .bhead { font-size: 26px; font-weight: 900; color: var(--green); }
+.blist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 8px 0; }
+.blist .bi { background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 17px; }
+.blist .bi span { float: right; }
+@media (orientation: portrait) { .blist { grid-template-columns: 1fr; } }
+.brief .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }

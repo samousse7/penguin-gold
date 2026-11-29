@@ -1,6 +1,6 @@
 /* Offline cache for The Penguin Gold */
-var CACHE = 'penguin-gold-v3';
-var FILES = ['./', './index.html', './style.css?v=3', './engine.js?v=3', './levels.js?v=3', './content.js?v=3', './game.js?v=3',
+var CACHE = 'penguin-gold-v4';
+var FILES = ['./', './index.html', './style.css?v=4', './engine.js?v=4', './levels.js?v=4', './content.js?v=4', './game.js?v=4',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {

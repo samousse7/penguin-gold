@@ -20,16 +20,16 @@
   var KEY = 'penguin-gold-v1';
   function freshSave() {
     return {
-      v: 2, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
+      v: 3, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
       pieces: 0, facts: [], trade: { purse: 10, cargo: null, market: null, paid: 0 }, tradeGold: 0, bonusGold: 0,
       spent: 0, owned: ['sail-white', 'flag-skull'], sail: 'sail-white', flag: 'flag-skull',
-      extraUnlock: 0, muted: false, battles: {}, finished: false, missions: {}
+      extraUnlock: 0, muted: false, battles: {}, finished: false, missions: {}, mpending: {}, mnotes: {}
     };
   }
   var save;
   try { save = JSON.parse(localStorage.getItem(KEY)) || freshSave(); } catch (e) { save = freshSave(); }
   var fs = freshSave(); for (var k in fs) if (save[k] === undefined) save[k] = fs[k];
-  if (save.v !== 2) { save.v = 2; save.step = 0; }
+  if (save.v !== 3) { save.v = 3; save.step = 0; }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
   function gold() {
     var g = 0; for (var id in save.coins) g += save.coins[id];
@@ -287,6 +287,7 @@
       ' · Chapters open: ' + allowed() + '/8 · Done: ' + save.done.length + '/8 · Stars: ' + totalStars() + '/' + maxStars());
     box.appendChild(info);
     function gb(label, fn) { var b = h('button', '', label); b.onclick = fn; box.appendChild(b); }
+    gb('🏴‍☠️ Pirate Master: review submitted missions (' + pendingList().length + ')', function () { pirateGate(app.firstChild, function () { pirateReview(app.firstChild, pendingList(), function () { showMap(); }); }); });
     gb('🔓 Open the next chapter now', function () { save.extraUnlock++; persist(); showMap('🔓 One more chapter is open.'); });
     gb('📅 Restart the day counter from today (keeps progress)', function () { save.firstPlay = todayStr(); save.extraUnlock = 0; persist(); showMap('📅 Day counter restarted: today is Day 1.'); });
     gb('🗑️ Erase everything and start over', function () {
@@ -315,6 +316,7 @@
         case 'jigsaw': showJigsaw(done); break;
         case 'ending': showEnding(done); break;
         case 'act': showActivity(st.id, done); break;
+        case 'briefing': showBriefing(st.day, done); break;
         default: done();
       }
     }
@@ -1562,13 +1564,14 @@
     });
   }
   function missionCount() { return Object.keys(save.missions || {}).length; }
+  function pendingList() { return C.missions.filter(function (m) { return save.mpending[m.id] && !save.missions[m.id]; }); }
   function missionDayOpen(d) {
     if (d === 5) return dayIndex() >= 4 || save.finished;
     return d <= Math.ceil(allowed() / 2);
   }
   function newMissions() {
     var n = 0;
-    C.missions.forEach(function (m) { if (missionDayOpen(m.day) && !save.missions[m.id]) n++; });
+    C.missions.forEach(function (m) { if (missionDayOpen(m.day) && !save.missions[m.id] && !save.mpending[m.id]) n++; });
     return n;
   }
   function checkExplorerRewards(root) {
@@ -1579,41 +1582,103 @@
       }
     });
   }
-  function grownupGate(root, onOk) {
+  // A maths question only a grown-up can answer quickly
+  function pirateGate(root, onOk) {
     var a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4), typed = '';
     var o = h('div', 'overlay'), c = h('div', 'card');
-    c.innerHTML = '<h2>🧑 Grown-up check</h2><p>Did the captain really do it? A grown-up answers:</p><p style="font-size:34px;font-weight:900">' + a + ' × ' + b + ' = <span class="gate">?</span></p>';
+    c.innerHTML = '<h2>🏴‍☠️ Pirate Master only!</h2><p>Hand the iPad to the Pirate Master. Prove it:</p><p style="font-size:34px;font-weight:900">' + a + ' × ' + b + ' = <span class="gate">?</span></p>';
     var pad = h('div', 'gatepad');
     [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].forEach(function (k) {
       var bt = h('button', 'gatek' + (k === '✓' ? ' ok' : ''), String(k));
       bt.onclick = function () {
+        var g = c.querySelector('.gate');
         if (k === '⌫') typed = typed.slice(0, -1);
         else if (k === '✓') {
           if (+typed === a * b) { o.remove(); onOk(); return; }
-          typed = ''; Snd.play('bump'); c.querySelector('.gate').classList.add('bad');
+          typed = ''; Snd.play('bump'); g.classList.add('bad');
         } else if (typed.length < 3) typed += k;
-        c.querySelector('.gate').textContent = typed || '?';
-        if (k !== '✓') c.querySelector('.gate').classList.remove('bad');
+        g.textContent = typed || '?';
+        if (k !== '✓') g.classList.remove('bad');
       };
       pad.appendChild(bt);
     });
     c.appendChild(pad);
-    var row = h('div', 'row'), cancel = h('button', 'btn grey small', 'Not yet');
+    var row = h('div', 'row'), cancel = h('button', 'btn grey small', 'Not now');
     cancel.onclick = function () { o.remove(); };
     row.appendChild(cancel); c.appendChild(row); o.appendChild(c); root.appendChild(o);
   }
-  function showMissions(day) {
+  // The Pirate Master looks at the submission and approves it (or not)
+  function pirateReview(root, list, onDone) {
+    var i = 0;
+    function next() {
+      if (i >= list.length) { onDone(); return; }
+      var m = list[i], p = save.mpending[m.id] || {};
+      var o = h('div', 'overlay'), c = h('div', 'card');
+      c.innerHTML = '<div class="pmhead">🏴‍☠️ Pirate Master review' + (list.length > 1 ? ' · ' + (i + 1) + '/' + list.length : '') + '</div>' +
+        '<h2>' + m.e + ' ' + esc(m.t) + '</h2><p style="font-size:17px">' + esc(m.d) + '</p><div class="pmphoto"></div>' +
+        (p.answer ? '<p class="pmans">' + esc(m.q) + '<br><b>"' + esc(p.answer) + '"</b></p>' : '') +
+        (m.kind === 'tick' ? '<p><b>The captain says this mission is done!</b></p>' : '');
+      if (m.kind === 'photo') {
+        DB.get(m.id).then(function (url) { if (url) { var im = new Image(); im.src = url; im.className = 'pmimg'; c.querySelector('.pmphoto').appendChild(im); } });
+      }
+      var row = h('div', 'row');
+      var no = h('button', 'btn grey', '❌ Not quite');
+      var yes = h('button', 'btn green', '✅ Approved!');
+      no.onclick = function () {
+        delete save.mpending[m.id]; save.mnotes[m.id] = 'The Pirate Master says: not quite. Try again!'; persist();
+        o.remove(); Snd.play('bump'); i++; next();
+      };
+      yes.onclick = function () {
+        delete save.mpending[m.id]; delete save.mnotes[m.id]; save.missions[m.id] = todayStr(); persist();
+        o.remove(); Snd.play('win'); confetti(root, 50); checkExplorerRewards(root); i++; next();
+      };
+      row.appendChild(no); row.appendChild(yes); c.appendChild(row); o.appendChild(c); root.appendChild(o);
+    }
+    next();
+  }
+  function submitMission(root, m, rerender) {
+    // ask now or later
+    var o = h('div', 'overlay'), c = h('div', 'card');
+    c.innerHTML = '<h2>📨 Send to the Pirate Master</h2><p>Is the Pirate Master next to you right now?</p>';
+    var row = h('div', 'row');
+    var later = h('button', 'btn blue', '⏳ Later (save it)');
+    var now = h('button', 'btn green', '🏴‍☠️ Yes, check now!');
+    later.onclick = function () { o.remove(); toast(root, '⏳ Saved! The Pirate Master will check it later.'); rerender(); };
+    now.onclick = function () { o.remove(); pirateGate(root, function () { pirateReview(root, [m], rerender); }); };
+    row.appendChild(later); row.appendChild(now); c.appendChild(row); o.appendChild(c); root.appendChild(o);
+    save.mpending[m.id] = save.mpending[m.id] || {}; delete save.mnotes[m.id]; persist();
+    Snd.play('piece');
+  }
+  function askAnswer(root, m, rerender) {
+    var o = h('div', 'overlay'), c = h('div', 'card');
+    c.innerHTML = '<h2>' + m.e + ' ' + esc(m.t) + '</h2><p>' + esc(m.q) + '</p><input class="ansin" maxlength="60" autocomplete="off" placeholder="Type your answer">';
+    var row = h('div', 'row'), cancel = h('button', 'btn grey small', 'Cancel'), ok = h('button', 'btn green', 'Submit 📨');
+    cancel.onclick = function () { o.remove(); };
+    ok.onclick = function () {
+      var v = c.querySelector('.ansin').value.trim(); if (!v) { c.querySelector('.ansin').focus(); return; }
+      save.mpending[m.id] = { answer: v }; persist(); o.remove(); submitMission(root, m, rerender);
+    };
+    row.appendChild(cancel); row.appendChild(ok); c.appendChild(row); o.appendChild(c); root.appendChild(o);
+    setTimeout(function () { c.querySelector('.ansin').focus(); }, 200);
+  }
+  function showMissions(day, backFn) {
     var s = h('div', 'screen missions'), inner = h('div', 'inner');
     s.appendChild(inner);
     if (!day) { day = 1; for (var d = 1; d <= 5; d++) if (missionDayOpen(d)) day = d; }
     function render() {
       inner.innerHTML = '';
-      var topb = h('div', 'topbar'); var back = h('button', 'iconbtn', '🗺️'); back.onclick = function () { showMap(); };
+      var topb = h('div', 'topbar'); var back = h('button', 'iconbtn', backFn ? '▶' : '🗺️'); back.onclick = function () { if (backFn) backFn(); else showMap(); };
       topb.appendChild(back);
       topb.appendChild(h('div', 'lvname', '<span style="color:#0f4c7a;text-shadow:none">🧭 Real Explorer Missions</span>'));
       topb.appendChild(h('div', 'pill', '✅ ' + missionCount() + '/' + C.missions.length));
       inner.appendChild(topb);
-      inner.appendChild(h('div', 'mintro', 'These missions happen on the <b>real ship</b>! Do them during the cruise, take a photo if you like, then ask a grown-up to tick them off. Each one gives <b>+3 🪙</b>. Photos stay on this iPad.'));
+      inner.appendChild(h('div', 'mintro', 'These missions happen on the <b>real ship</b>! 📸 Take the photo or ✍️ write the answer right here, then send it to the <b>Pirate Master</b> (a grown-up) to approve. Each approved mission gives <b>+3 🪙</b>. Photos stay on this iPad.<br><b>They\'re a bonus, not homework:</b> pick the ones you like and enjoy the real trip!'));
+      var pend = pendingList();
+      if (pend.length) {
+        var pb = h('button', 'btn pmbtn', '🏴‍☠️ Pirate Master: check ' + pend.length + ' mission' + (pend.length > 1 ? 's' : '') + ' waiting');
+        pb.onclick = function () { pirateGate(s, function () { pirateReview(s, pendingList(), render); }); };
+        inner.appendChild(pb);
+      }
       var tabs = h('div', 'mtabs');
       for (var d = 1; d <= 5; d++) {
         (function (d) {
@@ -1627,32 +1692,33 @@
       inner.appendChild(tabs);
       var list = h('div', 'mlist');
       C.missions.filter(function (m) { return m.day === day; }).forEach(function (m) {
-        var done = !!save.missions[m.id];
-        var card = h('div', 'mcard' + (done ? ' done' : ''));
-        card.innerHTML = '<div class="me">' + m.e + '</div><div class="mt"><b>' + esc(m.t) + '</b><div>' + esc(m.d) + '</div></div><div class="mph"></div>';
+        var done = !!save.missions[m.id], pending = !!save.mpending[m.id] && !done;
+        var kindLabel = { photo: '📸 Photo mission', answer: '✍️ Answer mission', tick: '✅ Do it mission' }[m.kind];
+        var card = h('div', 'mcard' + (done ? ' done' : (pending ? ' pending' : '')));
+        card.innerHTML = '<div class="me">' + m.e + '</div><div class="mt"><span class="mk">' + kindLabel + '</span><b>' + esc(m.t) + '</b><div>' + esc(m.d) + '</div>' +
+          (save.mnotes[m.id] ? '<div class="mnote">' + esc(save.mnotes[m.id]) + '</div>' : '') + '</div><div class="mph"></div>';
         var actions = h('div', 'mact');
-        if (m.photo || done) {
-          var lab = h('label', 'btn blue small', '📸 ' + (m.photo ? 'Photo' : 'Photo'));
+        if (done) actions.appendChild(h('div', 'mdone', '✅ Approved by the Pirate Master! +3 🪙'));
+        else if (pending) actions.appendChild(h('div', 'mwait', '⏳ Waiting for the Pirate Master...'));
+        else if (m.kind === 'photo') {
+          var lab = h('label', 'btn small', '📸 Take the photo');
           var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
           inp.onchange = function () {
             var f = inp.files && inp.files[0]; if (!f) return;
-            shrinkPhoto(f).then(function (url) { if (!url) { toast(s, 'Hmm, that photo didn\'t work. Try again!'); return; } return DB.put(m.id, url).then(function () { Snd.play('piece'); render(); }); });
-          };
-          lab.appendChild(inp); actions.appendChild(lab);
-        }
-        if (!done) {
-          var ok = h('button', 'btn green small', '✅ Done!');
-          ok.onclick = function () {
-            grownupGate(s, function () {
-              save.missions[m.id] = todayStr(); persist(); Snd.play('win'); confetti(s, 50);
-              toast(s, '🧭 Mission complete: +3 🪙!'); checkExplorerRewards(s); render();
+            shrinkPhoto(f).then(function (url) {
+              if (!url) { toast(s, 'Hmm, that photo didn\'t work. Try again!'); return; }
+              return DB.put(m.id, url).then(function () { submitMission(s, m, render); render(); });
             });
           };
-          actions.appendChild(ok);
-        } else actions.appendChild(h('div', 'mdone', '✅ Done'));
+          lab.appendChild(inp); actions.appendChild(lab);
+        } else if (m.kind === 'answer') {
+          var ab = h('button', 'btn small', '✍️ Write my answer'); ab.onclick = function () { askAnswer(s, m, render); }; actions.appendChild(ab);
+        } else {
+          var tb = h('button', 'btn small', '✅ I did it!'); tb.onclick = function () { submitMission(s, m, render); render(); }; actions.appendChild(tb);
+        }
         card.appendChild(actions);
         list.appendChild(card);
-        DB.get(m.id).then(function (url) {
+        if (m.kind === 'photo') DB.get(m.id).then(function (url) {
           if (!url) return;
           var im = new Image(); im.src = url; im.className = 'mthumb';
           im.onclick = function () { var o = h('div', 'overlay'); var big = new Image(); big.src = url; big.className = 'mbig'; o.appendChild(big); o.onclick = function () { o.remove(); }; s.appendChild(o); };
@@ -1665,8 +1731,27 @@
         return '<span class="mrew' + (got ? ' got' : '') + '">' + (it.emoji || '⛵') + ' ' + esc(it.name) + ': ' + (got ? 'earned!' : it.missions + ' missions') + '</span>';
       }).join(' ');
       inner.appendChild(h('div', 'mrewards', '🎁 Rewards: ' + rew));
+      if (backFn) { var cont = h('button', 'btn green', 'Back to the adventure ▶'); cont.style.margin = '20px auto'; cont.style.display = 'block'; cont.onclick = backFn; inner.appendChild(cont); }
     }
     setScreen(s); render();
+  }
+  function showBriefing(day, done) {
+    var list = C.missions.filter(function (m) { return m.day === day; });
+    var s = h('div', 'screen scene briefing');
+    s.style.background = 'linear-gradient(#bfe6ff, #5fb2ef 60%, #0f4c7a)';
+    s.innerHTML = '<div class="waves"></div>';
+    var card = h('div', 'brief');
+    card.innerHTML = '<div class="bhead">🦜 SQUAWK! Real missions for today!</div>' +
+      '<p>Captain ' + esc(save.name) + ', the game is on THIS iPad... but the adventure is also on the <b>real ship</b>! Here are your missions for ' + (day === 1 ? 'today' : 'Day ' + day) + ':</p>' +
+      '<div class="blist">' + list.map(function (m) { return '<div class="bi">' + m.e + ' <b>' + esc(m.t) + '</b> <span>' + { photo: '📸', answer: '✍️', tick: '✅' }[m.kind] + '</span></div>'; }).join('') + '</div>' +
+      '<p style="font-size:17px">Pick the ones you like, any time today. No rush! Find them on the map under <b>🧭 Real missions</b>. 📸 = take a photo, ✍️ = write an answer. The Pirate Master approves them!</p>';
+    var row = h('div', 'row');
+    var look = h('button', 'btn blue', '🧭 See my missions');
+    var go = h('button', 'btn green', 'Aye aye! ⚓');
+    look.onclick = function () { showMissions(day, done); };
+    go.onclick = done;
+    row.appendChild(look); row.appendChild(go); card.appendChild(row);
+    s.appendChild(card); setScreen(s); Snd.play('piece');
   }
 
   // ================= shipyard / log =================
