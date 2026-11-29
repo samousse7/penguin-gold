@@ -60,7 +60,19 @@
     'S3': 'To find south: follow the long arm of the Southern Cross about 4 and a half times, then look straight down to the horizon. Try it tonight on the ship!',
     'D1': 'Pirates in stories bury their treasure, but real pirates almost never did. They usually spent their gold straight away!',
     'D2': 'Sea caves are carved by waves crashing into cliffs for thousands and thousands of years.',
-    'D3': 'Watsons Bay, right next to South Head, is one of Sydney\'s oldest fishing villages.'
+    'D3': 'Watsons Bay, right next to South Head, is one of Sydney\'s oldest fishing villages.',
+    'DESIGN': 'Every ship flies a flag to show where it comes from. Pirates made scary flags to frighten other ships.',
+    'SP1': 'Circular Quay is where the ships of the First Fleet arrived in 1788.',
+    'ME2': 'Octopuses have three hearts and blue blood!',
+    'ME3': 'Phillip Island is home to koalas, wallabies, fur seals and little penguins.',
+    'RP1': 'Sailors learn dozens of knots. A good sailor can tie a bowline knot with their eyes closed!',
+    'CG1': 'The people who load and unload ships are called stevedores.',
+    'CN1': 'Some old sailing warships carried more than 100 cannons!',
+    'CT1': 'Flying fish can glide above the waves for more than 50 metres to escape from bigger fish.',
+    'CT2': 'Seawater is too salty to drink, so sailors collected rainwater in barrels and sails.',
+    'BA1': 'Ships carry heavy weight down low, called ballast, so they don\'t tip over.',
+    'CI1': 'Navies and pirates used secret codes so their enemies couldn\'t read their messages.',
+    'RW1': 'Before engines, big ships with no wind were sometimes towed by sailors in rowing boats.'
   };
 
   function S(who, text) { return { who: who, text: text }; }
@@ -77,14 +89,28 @@
           S('patch', 'Penguin Gold?! Squawk! Pack the snacks, Captain, we\'re going!'),
           S('patch', 'I\'m Patch, your parrot. If you get stuck, tap me and I\'ll whisper a hint. But real captains try first!')
         ] },
+        { t: 'scene', lines: [
+          S('patch', 'Wait! A pirate ship with no flag? Unthinkable! Let\'s design YOUR flag first.')
+        ] },
+        { t: 'act', id: 'DESIGN' },
         { t: 'briefing', day: 1 },
         { t: 'level', id: '1-1' },
+        { t: 'act', id: 'SP1' },
         { t: 'level', id: '1-2' },
+        { t: 'act', id: 'RP4' },
+        { t: 'scene', lines: [
+          S('patch', 'The dock workers left crates all over the wharf. Let\'s load them before we go!')
+        ] },
+        { t: 'act', id: 'CG1' },
         { t: 'scene', lines: [
           S('patch', 'Feel that breeze? The wind is picking up!'),
           S('patch', 'Sail WITH the wind and we zoom 2 squares for 1 food. But we can never sail straight into it.')
         ] },
         { t: 'level', id: '1-3' },
+        { t: 'scene', lines: [
+          S('patch', 'A great captain has a great memory. Let\'s train yours!')
+        ] },
+        { t: 'act', id: 'ME1' },
         { t: 'scene', lines: [
           S('patch', 'Squawk! The harbour master won\'t let us out without permission.'),
           S('patch', 'Ships talk with flags. Watch his flags carefully, then wave the same ones back, in the same order!')
@@ -106,12 +132,18 @@
           S('captain', 'Welcome aboard, Cookie!')
         ] },
         { t: 'join', who: 'cookie' },
+        { t: 'act', id: 'BA1' },
         { t: 'scene', lines: [
           S('patch', 'To reach the open sea we must sail out through the Heads, the giant cliffs at the harbour entrance.'),
           S('patch', 'But the wind keeps changing! Look at the forecast, and drop the anchor to wait for a better wind.')
         ] },
         { t: 'level', id: '2-1' },
+        { t: 'act', id: 'RW1' },
         { t: 'level', id: '2-2' },
+        { t: 'scene', lines: [
+          S('cookie', 'We\'re out of the harbour! Now, in case Bess attacks, every pirate should know how to aim a cannon.')
+        ] },
+        { t: 'act', id: 'CN1' },
         { t: 'scene', lines: [
           S('cookie', 'Before the open sea, one last stop: the Sydney market!'),
           S('cookie', 'Smart sailors buy things cheap here and sell them for more on Penguin Isle. The crew chipped in 10 gold for trading.')
@@ -132,6 +164,7 @@
           S('cookie', 'Tents up! Now, who wants to catch dinner? Wait for the float to dip, then pull!')
         ] },
         { t: 'act', id: 'H1' },
+        { t: 'act', id: 'SP2' },
         { t: 'scene', night: true, lines: [
           S('nell', 'Look up, Captain. No phones, no GPS out here. Real navigators use the stars!'),
           S('nell', 'The most important stars down here make a kite shape called the Southern Cross. Can you find it?')
@@ -159,16 +192,25 @@
         ] },
         { t: 'level', id: '3-1' },
         { t: 'scene', lines: [
+          S('patch', 'SQUAWK! Fish are flying out of the water! Catch them for dinner!')
+        ] },
+        { t: 'act', id: 'CT1' },
+        { t: 'scene', lines: [
           S('patch', 'THAR SHE BLOWS! Whales! Hundreds of them!'),
           S('nell', 'They pop up every other turn. A ghost whale means it will come up next turn. Don\'t get in the way!')
         ] },
         { t: 'level', id: '3-2' },
+        { t: 'act', id: 'SP3' },
+        { t: 'act', id: 'ME2' },
         { t: 'scene', lines: [
           S('lou', 'Look! A speedboat is racing straight towards the whales and their babies!'),
           S('nell', 'Quick, Captain, signal them to slow down!')
         ] },
         { t: 'act', id: 'F2' },
+        { t: 'act', id: 'RP1' },
         { t: 'level', id: '3-3' },
+        { t: 'act', id: 'CG4' },
+        { t: 'act', id: 'CI1' },
         { t: 'piece', text: 'A friendly whale spouted something shiny onto the deck... Map Piece 3!' },
         { t: 'scene', cliff: true, lines: [
           S('patch', 'Uh oh. Look at those clouds. Big ones. Dark ones.'),
@@ -189,12 +231,19 @@
           S('nell', 'Roll a 1 or a 2 and lightning strikes: we lose 2 food. That\'s 2 chances out of 6. Is the shortcut worth it?')
         ] },
         { t: 'level', id: '4-1' },
+        { t: 'scene', lines: [
+          S('cookie', 'Rain! Fresh water! Quick, catch it in the bucket... but watch out for lightning!')
+        ] },
+        { t: 'act', id: 'CT2' },
         { t: 'level', id: '4-2' },
+        { t: 'act', id: 'CG2' },
+        { t: 'act', id: 'BA3' },
         { t: 'scene', lines: [
           S('lou', 'The storm is too strong! I see an island with a lighthouse: Gabo Island!'),
           S('nell', 'Let\'s anchor and walk to the lighthouse keeper\'s cottage. On land, every step still eats food.')
         ] },
         { t: 'level', id: '4-T' },
+        { t: 'act', id: 'RP2' },
         { t: 'scene', night: true, lines: [
           S('lou', 'The lighthouse keeper says we can camp in his garden until the storm passes.'),
           S('cookie', 'Tents first! This garden is bigger, so it\'s a trickier puzzle.')
@@ -234,17 +283,22 @@
           S('lou', 'Seal Rocks ahead! Thousands of fur seals, popping up and down like bubbles.')
         ] },
         { t: 'level', id: '5-2' },
+        { t: 'act', id: 'ME3' },
         { t: 'level', id: '5-3' },
+        { t: 'act', id: 'RW2' },
         { t: 'scene', lines: [
           S('cookie', 'We\'ve anchored! The market is at the end of the beach. Let\'s walk there and sell our cargo.')
         ] },
         { t: 'level', id: '5-T' },
+        { t: 'act', id: 'SP4' },
         { t: 'sell', id: 'sydney' },
         { t: 'market', id: 'island' },
+        { t: 'act', id: 'BA2' },
         { t: 'scene', lines: [
           S('patch', 'Squawk! Look in the sand near the jetty: giant old footprints and marks!'),
           S('captain', 'Woolamai left directions! Let\'s follow them and dig.')
         ] },
+        { t: 'act', id: 'CI2' },
         { t: 'act', id: 'D1' },
         { t: 'piece', text: 'In the last hole, wrapped around the old key... Map Piece 5! There is writing on it: "Where the little ones come home at sunset, look for the cave on the cape."' },
         { t: 'scene', cliff: true, lines: [
@@ -262,6 +316,10 @@
           S('captain', 'Then we bring them home. Every single one!')
         ] },
         { t: 'level', id: '6-1' },
+        { t: 'scene', lines: [
+          S('cookie', 'The chicks are safe but SO hungry. Let\'s feed them!')
+        ] },
+        { t: 'act', id: 'CT3' },
         { t: 'level', id: '6-2' },
         { t: 'scene', lines: [
           S('patch', '"Where the little ones come home at sunset, look for the cave on the cape." That\'s HERE! Cape Woolamai!')
@@ -276,11 +334,14 @@
           S('lou', 'The cave entrance is at the top of the cape. Let\'s climb!')
         ] },
         { t: 'level', id: '6-T' },
+        { t: 'act', id: 'RP3' },
         { t: 'scene', night: true, lines: [
           S('captain', 'Here\'s the cave. Torch on!'),
           S('patch', 'S-s-squawk... it\'s very dark in there...')
         ] },
         { t: 'level', id: '6-C' },
+        { t: 'act', id: 'CG3' },
+        { t: 'act', id: 'SP5' },
         { t: 'scene', night: true, lines: [
           S('captain', 'Look, Woolamai carved directions into the cave wall! The chest must be buried here.')
         ] },
@@ -318,17 +379,22 @@
           S('patch', 'And don\'t let her get right next to us. Squawk!')
         ] },
         { t: 'level', id: '7-1' },
+        { t: 'act', id: 'CT4' },
+        { t: 'act', id: 'CI3' },
         { t: 'scene', lines: [
           S('cookie', 'We escaped, but one of her cannonballs made a hole in our ship!'),
           S('nell', 'There\'s a little island. Let\'s hide there and find planks to fix the hole.')
         ] },
         { t: 'level', id: '7-T' },
+        { t: 'act', id: 'RP5' },
         { t: 'level', id: '7-2' },
+        { t: 'act', id: 'RW3' },
         { t: 'scene', lines: [
           S('bess', 'Enough running! Cannons ready, you barnacle-brained babies!'),
           S('nell', 'Captain, signal the crew: BATTLE STATIONS!')
         ] },
         { t: 'act', id: 'F3' },
+        { t: 'act', id: 'CN2' },
         { t: 'scene', lines: [
           S('nell', 'A sea battle! Watch what Bess is about to do, and choose the right answer.'),
           S('nell', 'If she FIRES, dodge. If she DODGES, reload. If she REPAIRS, that\'s the moment to fire!')
@@ -349,6 +415,7 @@
           S('patch', 'And there\'s Bess. One last race, Captain. Use EVERYTHING you\'ve learned.')
         ] },
         { t: 'level', id: '8-1' },
+        { t: 'act', id: 'CN3' },
         { t: 'scene', lines: [
           S('bess', 'You again! This time I\'ll hide my plan, ha!'),
           S('nell', 'Captain, look at the moves she made before. Pirates have habits. Spot her pattern!')
@@ -359,13 +426,16 @@
           S('bess', 'Here are my directions. They\'re a bit messy...'),
           S('captain', 'Crew, grab the pickaxe. One last dig!')
         ] },
+        { t: 'act', id: 'CI4' },
         { t: 'act', id: 'D3' },
+        { t: 'act', id: 'SP6' },
         { t: 'scene', lines: [
           S('bess', 'You found it. You\'re a better sailor than me, Captain {name}. And... you have a real crew. I\'ve always sailed alone.'),
           S('captain', 'Next time, you can sail with us, Bess.'),
           S('bess', '...Really? Then here. I found this at the Heads.')
         ] },
         { t: 'piece', text: 'Bess hands over the very last piece... Map Piece 8!' },
+        { t: 'act', id: 'ME4' },
         { t: 'jigsaw' },
         { t: 'sell', id: 'island' },
         { t: 'ending' }
@@ -446,6 +516,49 @@
     M('m5b', 5, '🏆', 'Tell the tale', 'Tell someone the whole story of your voyage, from the bottle to the Penguin Gold!', 'tick')
   ];
 
+
+  // ---- extra activities (variety pack) ----
+  (function (A) {
+    A.DESIGN = { type: 'design', name: 'Design Your Pirate Flag' };
+    A.SP1 = { type: 'spot', name: 'Busy Circular Quay', count: 5, bg: 'linear-gradient(#cdeeff, #7cc4ee)', items: ['⛵', '🚤', '🛳️', '🐦', '🎈', '🐟', '⚓', '🌉', '☀️', '🦀'], say: 'Two of my parrot friends drew Circular Quay... but their pictures are different! Find 5 differences.' };
+    A.SP2 = { type: 'spot', name: 'Sand Drawings', count: 5, bg: 'linear-gradient(#fff2cf, #f0d89a)', items: ['🐚', '🦀', '⛱️', '🌴', '🐬', '🪁', '🍉', '⭐', '🏖️', '🦩'], say: 'While dinner cooks, Cookie drew two beach pictures in the sand. Spot the differences!' };
+    A.SP3 = { type: 'spot', name: 'Whale Watching', count: 6, bg: 'linear-gradient(#8fd3ff, #2a8bc4)', items: ['🐋', '🐳', '🐬', '🐟', '🐠', '🦈', '🐙', '🌊', '🐢', '🦭'], say: 'Lou made two sketches of the whales. Six things changed. Can you find them?' };
+    A.SP4 = { type: 'spot', name: 'Market Mix-up', count: 6, bg: 'linear-gradient(#ffe3b0, #e9b86a)', items: ['🍯', '🧀', '🐚', '🍎', '🧺', '🎩', '🪙', '🐟', '🍞', '🥕'], say: 'Someone moved things around on the market stall. Find the 6 changes!' };
+    A.SP5 = { type: 'spot', name: 'Cave Secrets', count: 6, bg: 'linear-gradient(#6b5440, #3a2a1e)', items: ['🦇', '💎', '🕯️', '🪨', '🦴', '🗝️', '💀', '🕸️', '🔦', '🪙'], say: 'Woolamai painted the cave wall twice. One painting has 6 differences... a clue!' };
+    A.SP6 = { type: 'spot', name: 'Sydney Homecoming', count: 6, bg: 'linear-gradient(#ffd9a0, #7cc4ee)', items: ['🎆', '🎉', '⛵', '🛳️', '🌉', '🏙️', '🦜', '🎈', '🐦', '⭐'], say: 'Sydney is having a party for your return! Spot 6 differences.' };
+    A.ME1 = { type: 'memory', name: 'Harbour Memory', pairs: 8, items: ['⛵', '⚓', '🦜', '🐟', '🌉', '🦀', '🪙', '🗺️'] };
+    A.ME2 = { type: 'memory', name: 'Sea Creature Pairs', pairs: 8, items: ['🐋', '🐬', '🐙', '🦑', '🐢', '🦈', '🐠', '🦭'], back: '🌊' };
+    A.ME3 = { type: 'memory', name: 'Island Animals', pairs: 10, items: ['🐧', '🐨', '🦘', '🦭', '🐦', '🦀', '🐚', '🐝', '🦇', '🦋'], back: '🏝️' };
+    A.ME4 = { type: 'memory', name: 'Treasure Pairs', pairs: 10, items: ['💎', '👑', '🪙', '🗝️', '🏺', '💍', '🧭', '📜', '🔔', '⚔️'], back: '🧰' };
+    A.RP1 = { type: 'ropes', name: 'Untangle the Sails', n: 4, extra: 2, goal: '🔔', say: 'The sail ropes got tangled while we watched the whales. Turn the pieces to connect the rope from the ship to the bell!' };
+    A.RP2 = { type: 'ropes', name: 'Fix the Rigging', n: 5, extra: 3, goal: '⚓', say: 'The storm messed up our rigging! Connect the rope from the ship to the anchor.' };
+    A.RP3 = { type: 'ropes', name: 'Rope Down the Cliff', n: 5, extra: 4, goal: '🕳️', who: 'lou', say: 'The cave is down this cliff. Tie the rope pieces together all the way down!' };
+    A.RP4 = { type: 'ropes', name: 'Untie the Ship', n: 4, extra: 1, goal: '🪝', who: 'patch', say: 'To leave the wharf, we need to sort out the mooring rope. Turn the pieces!' };
+    A.RP5 = { type: 'ropes', name: 'Emergency Repairs', n: 6, extra: 4, goal: '🪵', say: 'Quick! Connect the rope to the planks so we can pull them aboard.' };
+    A.CG1 = { type: 'cargo', name: 'Load the Wharf Cargo', who: 'patch', map: ['########', '#  .   #', '# $ @$ #', '#   .  #', '########'] };
+    A.CG2 = { type: 'cargo', name: 'Secure the Crates', map: [' ######', ' #    #', ' # #$ #', '## $. #', '#@  . #', '#######'], say: 'The storm is rocking the ship! Push the crates onto the ✖ spots where we can tie them down.' };
+    A.CG3 = { type: 'cargo', name: 'Boulders in the Cave', who: 'lou', map: ['########', '#   #  #', '# $   .#', '#@$ ## #', '#   .  #', '########'], say: 'Rocks block the way! Push the boxes of rocks onto the ✖ marks to open the tunnel.' };
+    A.CG4 = { type: 'cargo', name: 'Stack the Supplies', map: ['#######', '#.  . #', '# $#$ #', '#  @  #', '# $#  #', '#.    #', '#######'], say: 'Three crates of supplies this time. Think before you push!' };
+    A.CN1 = { type: 'cannon', name: 'Cannon Training', targets: [450, 720], wind: 0, icon: '🛢️', say: 'In case Bess attacks, let\'s practise on these floating barrels. Fire, then change the angle or power a little!' };
+    A.CN2 = { type: 'cannon', name: 'Windy Target Practice', targets: [380, 620, 860], wind: 45, icon: '🛢️', say: 'The wind is pushing the cannonballs further. Use a little less power than you think!' };
+    A.CN3 = { type: 'cannon', name: 'Bess\'s Decoys', targets: [480, 720, 900], wind: -45, icon: '🎯', say: 'Bess left decoy targets! The wind blows against us now, so the balls fall shorter.' };
+    A.CT1 = { type: 'catch', name: 'Flying Fish!', sub: 'Slide your finger to move the basket. Catch the fish, not the old boots!', player: '🧺', good: ['🐟', '🐠', '🐟'], bad: ['🥾'], badRate: 0.25, target: 12, time: 30, win: 'Cookie\'s fish soup is saved!' };
+    A.CT2 = { type: 'catch', name: 'Rain Catcher', sub: 'Catch fresh rainwater for drinking. Dodge the lightning!', player: '🪣', good: ['💧', '💧', '💧'], bad: ['⚡'], badRate: 0.28, target: 15, time: 30, win: 'Our water barrels are full!' };
+    A.CT3 = { type: 'catch', name: 'Feed the Chicks', sub: 'Catch fish for the hungry penguin chicks. Avoid the rocks!', player: '🐧', good: ['🐟', '🦐'], bad: ['🪨'], badRate: 0.25, target: 12, time: 30, win: 'The chicks are full and happy!' };
+    A.CT4 = { type: 'catch', name: 'Dodge the Cannonballs', sub: 'Bess is firing! Grab the coins she drops and dodge her cannonballs!', player: '⛵', good: ['🪙'], bad: ['💣'], badRate: 0.35, target: 15, time: 30, win: 'Bess wasted all her cannonballs!' };
+    A.CT5 = { type: 'catch', name: 'Treasure Shower', sub: 'The chest exploded with treasure! Catch as much as you can!', player: '🧰', good: ['🪙', '💎', '👑', '🪙'], bad: ['🥾'], badRate: 0.15, target: 18, time: 30, win: 'What a haul!' };
+    A.BA1 = { type: 'balance', name: 'Balance the Ship', crates: [5, 3, 4, 2, 2], say: 'Before the open sea, load the crates so both sides weigh the same. A leaning ship is a slow ship!' };
+    A.BA2 = { type: 'balance', name: 'Island Cargo', crates: [9, 8, 6, 5, 4, 2], say: 'Six crates from the market. Both sides must weigh exactly the same!' };
+    A.BA3 = { type: 'balance', name: 'Storm Ballast', crates: [7, 6, 5, 4, 2], say: 'In a storm, a balanced ship is a safe ship. Spread the weight evenly!' };
+    A.CI1 = { type: 'cipher', name: 'Message in a Bottle', msg: 'LOOK FOR THE LIGHTHOUSE', say: 'Another bottle! Woolamai wrote it in his secret picture code.', after: 'There are lighthouses ahead, past the storm...' };
+    A.CI2 = { type: 'cipher', name: 'Footprint Code', msg: 'THE CAVE IS ON THE CAPE', say: 'There are symbols scratched next to the footprints. Decode them!' };
+    A.CI3 = { type: 'cipher', name: 'Bess\'s Secret Note', msg: 'BESS HIDES BEHIND THE ROCKS', who: 'lou', say: 'I caught one of Bess\'s message birds! The note is in code...', after: 'Now we know where she\'s hiding!' };
+    A.CI4 = { type: 'cipher', name: 'Bess\'s Directions', msg: 'DIG AT WATSONS BAY', who: 'bess', say: 'I wrote it in code so nobody could steal it. Even me. Ha!' };
+    A.RW1 = { type: 'row', name: 'Row Through the Heads', bpm: 76, beats: 16, goal: '🌊', say: 'The wind has died right between the cliffs! Everybody grab an oar. Tap ROW! with the drum.' };
+    A.RW2 = { type: 'row', name: 'Row Ashore', bpm: 86, beats: 20, goal: '🏝️', pattern: [1, 1, 1, 2], say: 'We anchor in the bay and row the little boat to the beach. Listen for the pause in the drum!' };
+    A.RW3 = { type: 'row', name: 'Becalmed Escape', bpm: 96, beats: 24, goal: '💨', pattern: [1, 1, 0.75, 1.25], say: 'No wind and Bess is coming! Row faster than ever!' };
+  })(C.activities);
+
   C.markets = {
     sydney: {
       title: 'Sydney Market', from: 'Sydney', to: 'Penguin Isle', hold: 5, startPurse: 10,
@@ -486,6 +599,7 @@
     { id: 'flag-parrot', kind: 'flag', name: 'Parrot flag', price: 15, emoji: '🦜' },
     { id: 'flag-star', kind: 'flag', name: 'Star flag', price: 15, emoji: '⭐' },
     { id: 'flag-whale', kind: 'flag', name: 'Whale flag', price: 20, emoji: '🐳' },
+    { id: 'flag-custom', kind: 'flag', name: 'My own flag', price: 0, emoji: '🏴' },
     { id: 'flag-explorer', kind: 'flag', name: 'Real Explorer flag', price: 0, emoji: '🧭', missions: 8, desc: 'Earned with 8 real missions' },
     { id: 'sail-explorer', kind: 'sail', name: 'Real Explorer sails', price: 0, color: '#1fb5a8', missions: 16, desc: 'Earned with 16 real missions' },
     { id: 'up-food', kind: 'upgrade', name: 'Bigger food barrels', price: 25, emoji: '🛢️', desc: '+1 food on every voyage' },

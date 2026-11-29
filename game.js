@@ -20,7 +20,7 @@
   var KEY = 'penguin-gold-v1';
   function freshSave() {
     return {
-      v: 3, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
+      v: 4, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
       pieces: 0, facts: [], trade: { purse: 10, cargo: null, market: null, paid: 0 }, tradeGold: 0, bonusGold: 0,
       spent: 0, owned: ['sail-white', 'flag-skull'], sail: 'sail-white', flag: 'flag-skull',
       extraUnlock: 0, muted: false, battles: {}, finished: false, missions: {}, mpending: {}, mnotes: {}
@@ -29,7 +29,7 @@
   var save;
   try { save = JSON.parse(localStorage.getItem(KEY)) || freshSave(); } catch (e) { save = freshSave(); }
   var fs = freshSave(); for (var k in fs) if (save[k] === undefined) save[k] = fs[k];
-  if (save.v !== 3) { save.v = 3; save.step = 0; }
+  if (save.v !== 4) { save.v = 4; save.step = 0; }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
   function gold() {
     var g = 0; for (var id in save.coins) g += save.coins[id];
@@ -46,7 +46,7 @@
   function allowed() { return Math.min(8, 2 * (dayIndex() + 1) + save.extraUnlock); }
   function shopItem(id) { for (var i = 0; i < C.shop.length; i++) if (C.shop[i].id === id) return C.shop[i]; return null; }
   function mySail() { return shopItem(save.sail).color; }
-  function myFlag() { return shopItem(save.flag).emoji; }
+  function myFlag() { return save.flag === 'flag-custom' ? 'CUSTOM' : shopItem(save.flag).emoji; }
 
   // ================= sound =================
   var Snd = {
@@ -118,8 +118,16 @@
       '<path d="M10 64 L90 64 L79 83 Q50 90 21 83 Z" fill="' + hull + '" stroke="#3b2510" stroke-width="2.5"/>' +
       '<path d="M14 69 L86 69" stroke="rgba(255,255,255,.35)" stroke-width="2.5"/>' +
       '<circle cx="32" cy="76" r="3" fill="#2a1a0a"/><circle cx="50" cy="77" r="3" fill="#2a1a0a"/><circle cx="68" cy="76" r="3" fill="#2a1a0a"/>' +
-      '<rect x="52" y="2" width="22" height="14" rx="2" fill="' + (bess ? '#111' : '#fff') + '" stroke="rgba(0,0,0,.35)"/>' +
-      '<text x="63" y="13.5" font-size="11" text-anchor="middle">' + flag + '</text></svg>';
+      flagPart(flag, bess) + '</svg>';
+  }
+  function flagPart(flag, bess) {
+    var f = null;
+    if (flag === 'CUSTOM' && save.customFlag) f = save.customFlag;
+    if (flag === 'CUSTOM-PREVIEW' && window.PG_cur && window.PG_cur.preview) f = window.PG_cur.preview();
+    if (f) return customFlagSVG(f);
+    if (flag === 'CUSTOM' || flag === 'CUSTOM-PREVIEW') flag = '☠️';
+    return '<rect x="52" y="2" width="22" height="14" rx="2" fill="' + (bess ? '#111' : '#fff') + '" stroke="rgba(0,0,0,.35)"/>' +
+      '<text x="63" y="13.5" font-size="11" text-anchor="middle">' + flag + '</text>';
   }
   function lighthouseSVG() {
     return '<svg viewBox="0 0 100 100" style="width:90%;height:90%"><polygon points="38,88 62,88 57,30 43,30" fill="#fff" stroke="#555" stroke-width="2"/>' +
@@ -1074,7 +1082,7 @@
   function showActivity(id, done) {
     var a = C.activities[id];
     window.PG_cur = { kind: 'act', type: a.type, id: id };
-    var fn = { flags: actFlags, pack: actPack, tents: actTents, fish: actFish, stars: actStars, dig: actDig }[a.type];
+    var fn = { flags: actFlags, pack: actPack, tents: actTents, fish: actFish, stars: actStars, dig: actDig, spot: actSpot, memory: actMemory, ropes: actRopes, cargo: actCargo, cannon: actCannon, 'catch': actCatch, balance: actBalance, cipher: actCipher, row: actRow, design: actDesign }[a.type];
     fn(a, id, done);
   }
   function actHeader(s, title, sub) {
@@ -1778,6 +1786,518 @@
     s.appendChild(card); setScreen(s); Snd.play('piece');
   }
 
+  // ================= more activities =================
+  function seeded(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return function () { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+  function shuffle(a, rnd) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor((rnd || Math.random)() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function hookWin(fn) { window.PG_cur.win = fn; }
+
+  // ---------- spot the difference ----------
+  function actSpot(a, id, done) {
+    var rnd = seeded(id), cols = 6, rows = 4, left = [], right, diffs = [], found = {}, misses = 0;
+    for (var i = 0; i < cols * rows; i++) left.push(rnd() < 0.62 ? a.items[Math.floor(rnd() * a.items.length)] : '');
+    right = left.slice();
+    var idx = shuffle(left.map(function (_, i) { return i; }), rnd).slice(0, a.count);
+    idx.forEach(function (i) {
+      var cur = right[i], opts = a.items.filter(function (e) { return e !== cur; });
+      right[i] = cur && rnd() < 0.35 ? '' : opts[Math.floor(rnd() * opts.length)];
+      diffs.push(i);
+    });
+    var s = h('div', 'screen actscreen spotbg');
+    actHeader(s, '🔍 ' + a.name, 'Find the ' + a.count + ' differences between the two pictures');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var wrap = h('div', 'spotwrap'), pl = h('div', 'spotpanel'), pr = h('div', 'spotpanel');
+    wrap.appendChild(pl); wrap.appendChild(pr); s.appendChild(wrap);
+    var tools = h('div', 'row'), hint = h('button', 'btn blue small', '🦜 Hint'); tools.appendChild(hint); s.appendChild(tools);
+    var usedHint = false;
+    function render() {
+      [pl, pr].forEach(function (panel, side) {
+        var arr = side ? right : left, html = '';
+        arr.forEach(function (e, i) { html += '<button class="sc' + (found[i] ? ' found' : '') + '" data-i="' + i + '">' + e + '</button>'; });
+        panel.innerHTML = html;
+        panel.style.background = a.bg;
+        panel.querySelectorAll('.sc').forEach(function (b) { b.onclick = function () { tap(+b.getAttribute('data-i'), b); }; });
+      });
+    }
+    function tap(i, b) {
+      if (found[i]) return;
+      if (diffs.indexOf(i) >= 0) {
+        found[i] = 1; Snd.play('coin'); render();
+        var n = Object.keys(found).length;
+        actSay(talk, 'patch', n < a.count ? 'Yes! ' + (a.count - n) + ' more to find.' : 'All found! Sharp eyes, Captain!');
+        if (n === a.count) setTimeout(function () { actComplete(s, id, '🔍 Eagle eyes!', 'You found every difference' + (misses === 0 ? ' without a single wrong tap!' : '!'), usedHint ? 2 : 3, done); }, 600);
+      } else { misses++; Snd.play('bump'); b.classList.add('shake2'); setTimeout(function () { b.classList.remove('shake2'); }, 400); }
+    }
+    hint.onclick = function () {
+      var left2 = diffs.filter(function (i) { return !found[i]; }); if (!left2.length) return;
+      usedHint = true; var i = left2[0];
+      [pl, pr].forEach(function (p) { var b = p.querySelector('[data-i="' + i + '"]'); b.classList.add('hinted'); setTimeout(function () { b.classList.remove('hinted'); }, 1500); });
+    };
+    hookWin(function () { diffs.forEach(function (i) { if (!found[i]) tap(i); }); });
+    setScreen(s); render(); actSay(talk, 'patch', a.say || 'Look carefully at both pictures. Tap anything that is different!');
+  }
+
+  // ---------- memory cards ----------
+  function actMemory(a, id, done) {
+    var pairs = a.items.slice(0, a.pairs), cards = shuffle(pairs.concat(pairs).map(function (e, i) { return { e: e, id: i }; }));
+    var open = [], matched = {}, moves = 0, lock = false;
+    var s = h('div', 'screen actscreen memobg');
+    actHeader(s, '🃏 ' + a.name, 'Flip two cards at a time. Find all the pairs!');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var grid = h('div', 'memgrid'); grid.style.gridTemplateColumns = 'repeat(' + (a.pairs > 8 ? 5 : 4) + ', var(--mc))'; s.appendChild(grid);
+    var info = h('div', 'fishinfo'); s.appendChild(info);
+    function render() {
+      grid.innerHTML = '';
+      cards.forEach(function (c, i) {
+        var isOpen = open.indexOf(i) >= 0 || matched[c.e];
+        var b = h('button', 'memcard' + (isOpen ? ' open' : '') + (matched[c.e] ? ' matched' : ''), '<span class="front">' + c.e + '</span><span class="back">' + (a.back || '🏴‍☠️') + '</span>');
+        b.onclick = function () { flip(i); };
+        grid.appendChild(b);
+      });
+      info.innerHTML = 'Moves: <b>' + moves + '</b> &nbsp;·&nbsp; Pairs found: <b>' + Object.keys(matched).length + '/' + a.pairs + '</b>';
+    }
+    function flip(i) {
+      if (lock || open.indexOf(i) >= 0 || matched[cards[i].e]) return;
+      open.push(i); Snd.play('click'); render();
+      if (open.length === 2) {
+        moves++; lock = true;
+        var A = cards[open[0]], B = cards[open[1]];
+        setTimeout(function () {
+          if (A.e === B.e) { matched[A.e] = 1; Snd.play('coin'); actSay(talk, 'cookie', 'A pair of ' + A.e + '! Well done!'); }
+          else Snd.play('bump');
+          open = []; lock = false; render();
+          if (Object.keys(matched).length === a.pairs) setTimeout(function () { actComplete(s, id, '🃏 Super memory!', 'You found all ' + a.pairs + ' pairs in ' + moves + ' moves.', moves <= a.pairs * 2 + 4 ? 3 : 2, done); }, 500);
+        }, A.e === B.e ? 450 : 900);
+      }
+    }
+    hookWin(function () { pairs.forEach(function (e) { matched[e] = 1; }); render(); actComplete(s, id, '🃏 Super memory!', 'test', 3, done); });
+    setScreen(s); render(); actSay(talk, 'cookie', a.say || 'Remember where each picture is hiding!');
+  }
+
+  // ---------- rope puzzle (rotate pieces to connect) ----------
+  function rotM(m) { return ((m << 1) | (m >> 3)) & 15; }
+  function actRopes(a, id, done) {
+    var n = a.n, rnd = seeded(id), sr = Math.floor(rnd() * n), gr = Math.floor(rnd() * n);
+    var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], BIT = [1, 2, 4, 8];
+    // random path from (0,sr) to (n-1,gr)
+    var path = null;
+    for (var tries = 0; tries < 500 && !path; tries++) {
+      var p = [[0, sr]], seen = {}; seen[0 + ',' + sr] = 1;
+      (function walk() {
+        while (true) {
+          var c = p[p.length - 1];
+          if (c[0] === n - 1 && c[1] === gr) { if (p.length >= n + a.extra) path = p.slice(); return; }
+          var opts = [];
+          for (var d = 0; d < 4; d++) { var x = c[0] + DX[d], y = c[1] + DY[d]; if (x >= 0 && y >= 0 && x < n && y < n && !seen[x + ',' + y]) opts.push([x, y]); }
+          if (!opts.length || p.length > n * n) return;
+          var nx = opts[Math.floor(rnd() * opts.length)]; seen[nx[0] + ',' + nx[1]] = 1; p.push(nx);
+        }
+      })();
+    }
+    var mask = [], rot = [];
+    for (var y = 0; y < n; y++) { mask.push([]); rot.push([]); for (var x = 0; x < n; x++) { mask[y].push(rnd() < 0.5 ? 5 : 3); rot[y].push(0); } }
+    path.forEach(function (c, i) {
+      var m = 0, prev = i ? path[i - 1] : [-1, sr], next = i < path.length - 1 ? path[i + 1] : [n, gr];
+      [prev, next].forEach(function (q) { for (var d = 0; d < 4; d++) if (c[0] + DX[d] === q[0] && c[1] + DY[d] === q[1]) m |= BIT[d]; });
+      mask[c[1]][c[0]] = m;
+    });
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) rot[y][x] = Math.floor(rnd() * 4);
+    function cur(x, y) { var m = mask[y][x]; for (var k = 0; k < rot[y][x]; k++) m = rotM(m); return m; }
+    var s = h('div', 'screen actscreen ropebg');
+    actHeader(s, '🪢 ' + a.name, 'Tap the pieces to turn them. Connect the rope from ⛵ to ' + a.goal);
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var wrap = h('div', 'ropewrap'), grid = h('div', 'ropegrid'); grid.style.gridTemplateColumns = 'repeat(' + n + ', var(--rc))';
+    var lft = h('div', 'ropeside'), rgt = h('div', 'ropeside');
+    wrap.appendChild(lft); wrap.appendChild(grid); wrap.appendChild(rgt); s.appendChild(wrap);
+    var turns = 0, finished = false;
+    function connected() {
+      var lit = {}, q = [];
+      if (cur(0, sr) & 8) { q.push([0, sr]); lit[0 + ',' + sr] = 1; }
+      var ok = false;
+      while (q.length) {
+        var c = q.shift(), m = cur(c[0], c[1]);
+        if (c[0] === n - 1 && c[1] === gr && (m & 2)) ok = true;
+        for (var d = 0; d < 4; d++) {
+          if (!(m & BIT[d])) continue;
+          var x = c[0] + DX[d], y = c[1] + DY[d];
+          if (x < 0 || y < 0 || x >= n || y >= n || lit[x + ',' + y]) continue;
+          if (cur(x, y) & BIT[(d + 2) % 4]) { lit[x + ',' + y] = 1; q.push([x, y]); }
+        }
+      }
+      return { ok: ok, lit: lit };
+    }
+    function render() {
+      var cn = connected(), html = '';
+      for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+        var m = cur(x, y), segs = '';
+        if (m & 1) segs += '<line x1="50" y1="50" x2="50" y2="0"/>'; if (m & 2) segs += '<line x1="50" y1="50" x2="100" y2="50"/>';
+        if (m & 4) segs += '<line x1="50" y1="50" x2="50" y2="100"/>'; if (m & 8) segs += '<line x1="50" y1="50" x2="0" y2="50"/>';
+        html += '<button class="rc' + (cn.lit[x + ',' + y] ? ' lit' : '') + '" data-x="' + x + '" data-y="' + y + '"><svg viewBox="0 0 100 100">' + segs + '<circle cx="50" cy="50" r="9"/></svg></button>';
+      }
+      grid.innerHTML = html;
+      grid.querySelectorAll('.rc').forEach(function (b) { b.onclick = function () { turn(+b.getAttribute('data-x'), +b.getAttribute('data-y')); }; });
+      lft.innerHTML = '<div style="height:calc(var(--rc) * ' + sr + ' + var(--rc) * .5 - 30px)"></div><div class="rend">⛵</div>';
+      rgt.innerHTML = '<div style="height:calc(var(--rc) * ' + gr + ' + var(--rc) * .5 - 30px)"></div><div class="rend">' + a.goal + '</div>';
+      if (cn.ok && !finished) {
+        finished = true; Snd.play('piece');
+        setTimeout(function () { actComplete(s, id, '🪢 All tied up!', 'The rope is connected! ' + (a.win || ''), 3, done); }, 700);
+      }
+    }
+    function turn(x, y) { if (finished) return; rot[y][x] = (rot[y][x] + 1) % 4; turns++; Snd.play('click'); render(); }
+    hookWin(function () { // set every path piece to its solved rotation
+      path.forEach(function (c) { rot[c[1]][c[0]] = 0; }); render();
+    });
+    setScreen(s); render(); actSay(talk, a.who || 'nell', a.say || 'The glowing gold rope shows what is connected so far. Keep turning pieces until it reaches the end!');
+  }
+
+  // ---------- cargo pushing (sokoban) ----------
+  function actCargo(a, id, done) {
+    var g, px, py, crates, targets, hist, moves;
+    var s = h('div', 'screen actscreen cargobg');
+    actHeader(s, '📦 ' + a.name, 'Push every crate onto a ✖ spot. You can push, but never pull!');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var body = h('div', 'cargobody'), board = h('div', 'cargoboard'), side = h('div', 'cargoside');
+    body.appendChild(board); body.appendChild(side); s.appendChild(body);
+    var pad = h('div', 'pad'); var undo = h('button', 'btn grey small', '↩️ Undo'), rst = h('button', 'btn grey small', '🔄 Restart');
+    [['', 'U', ''], ['L', '', 'R'], ['', 'D', '']].forEach(function (r) { r.forEach(function (d) { if (!d) { pad.appendChild(h('div')); return; } var b = h('button', '', { U: '↑', D: '↓', L: '←', R: '→' }[d]); b.onclick = function () { mv(d); }; pad.appendChild(b); }); });
+    side.appendChild(pad); var tr = h('div', 'row'); tr.appendChild(undo); tr.appendChild(rst); side.appendChild(tr);
+    var info = h('div', 'fishinfo'); side.appendChild(info);
+    function reset() {
+      g = a.map.map(function (r) { return r.split(''); }); crates = []; targets = []; hist = []; moves = 0;
+      var W = Math.max.apply(null, a.map.map(function (r) { return r.length; }));
+      g.forEach(function (r, y) { while (r.length < W) r.push(' '); r.forEach(function (c, x) {
+        if (c === '@' || c === '+') { px = x; py = y; } if (c === '$' || c === '*') crates.push([x, y]); if (c === '.' || c === '*' || c === '+') targets.push([x, y]);
+      }); });
+      render();
+    }
+    function isT(x, y) { return targets.some(function (t) { return t[0] === x && t[1] === y; }); }
+    function crateAt(x, y) { for (var i = 0; i < crates.length; i++) if (crates[i][0] === x && crates[i][1] === y) return i; return -1; }
+    function render() {
+      var H = g.length, W = g[0].length, html = '';
+      board.style.gridTemplateColumns = 'repeat(' + W + ', var(--kc))';
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+        var c = g[y][x], cls = c === '#' ? 'wall' : (c === ' ' && outside(x, y) ? 'void' : 'floor'), inner = '';
+        if (cls === 'wall') inner = '🛢️';
+        if (isT(x, y)) cls += ' tgt';
+        var ci = crateAt(x, y); if (ci >= 0) inner = '<span class="crate' + (isT(x, y) ? ' ok' : '') + '">📦</span>';
+        if (x === px && y === py) inner = '<span class="kid">🧒</span>';
+        html += '<div class="kc ' + cls + '">' + inner + '</div>';
+      }
+      board.innerHTML = html;
+      var on = crates.filter(function (c) { return isT(c[0], c[1]); }).length;
+      info.innerHTML = 'Crates in place: <b>' + on + '/' + crates.length + '</b> &nbsp;·&nbsp; Moves: <b>' + moves + '</b>';
+    }
+    function outside(x, y) { // floor not reachable from inside = decorative void (left of map etc.)
+      var r = a.map[y] || ''; var first = r.indexOf('#'), last = r.lastIndexOf('#'); return x < first || x > last;
+    }
+    function mv(d) {
+      var D = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] }[d], nx = px + D[0], ny = py + D[1];
+      if (g[ny][nx] === '#') { Snd.play('bump'); return; }
+      var ci = crateAt(nx, ny);
+      if (ci >= 0) {
+        var bx = nx + D[0], by = ny + D[1];
+        if (g[by][bx] === '#' || crateAt(bx, by) >= 0) { Snd.play('bump'); return; }
+        hist.push([px, py, JSON.stringify(crates)]); crates[ci] = [bx, by]; Snd.play('crate');
+      } else { hist.push([px, py, JSON.stringify(crates)]); Snd.play('move'); }
+      px = nx; py = ny; moves++; render();
+      if (crates.every(function (c) { return isT(c[0], c[1]); })) setTimeout(function () { actComplete(s, id, '📦 Cargo loaded!', 'Every crate is in its place, in ' + moves + ' moves. Clever thinking!', 3, done); }, 400);
+    }
+    undo.onclick = function () { var hst = hist.pop(); if (!hst) return; px = hst[0]; py = hst[1]; crates = JSON.parse(hst[2]); moves--; render(); };
+    rst.onclick = reset;
+    function onKey(e) { if (!document.body.contains(s)) { window.removeEventListener('keydown', onKey); return; } var m = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key]; if (m && !s.querySelector('.overlay')) { e.preventDefault(); mv(m); } }
+    window.addEventListener('keydown', onKey);
+    var t0 = null;
+    board.addEventListener('touchstart', function (e) { t0 = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+    board.addEventListener('touchend', function (e) { if (!t0) return; var t = e.changedTouches[0], dx = t.clientX - t0[0], dy = t.clientY - t0[1]; t0 = null; if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return; mv(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); });
+    hookWin(function () { crates = targets.map(function (t) { return t.slice(); }); render(); actComplete(s, id, '📦 Cargo loaded!', 'test', 3, done); });
+    setScreen(s); reset(); actSay(talk, a.who || 'cookie', a.say || 'Careful! If a crate gets stuck in a corner, use Undo.');
+  }
+
+  // ---------- cannon practice ----------
+  function actCannon(a, id, done) {
+    var s = h('div', 'screen actscreen cannonbg');
+    actHeader(s, '💣 ' + a.name, 'Choose the angle and the power, then FIRE! Watch the wind.');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var arena = h('div', 'carena'); s.appendChild(arena);
+    var ctr = h('div', 'cctrl');
+    ctr.innerHTML = '<label>Angle <b class="av"></b><input type="range" class="ang" min="15" max="75" value="45"></label><label>Power <b class="pv"></b><input type="range" class="pow" min="30" max="100" value="60"></label>';
+    var fire = h('button', 'btn bigbtn', '🔥 FIRE!'); ctr.appendChild(fire); s.appendChild(ctr);
+    var targets = a.targets.map(function (x) { return { x: x, hit: false }; }), shots = 0, busy = false, lastTrail = '';
+    var wind = a.wind; // units/s^2, + pushes right
+    var G = 600, VMAX = Math.sqrt(1000 * G), CX = 70;
+    var svg;
+    function W() { return arena.clientWidth; } function Hh() { return arena.clientHeight; }
+    function sx(x) { return x / 1000 * W(); } function sy(y) { return Hh() * 0.78 - y / 1000 * W(); }
+    function draw(trail) {
+      var t = '';
+      targets.forEach(function (tg, i) { t += '<div class="ctarget' + (tg.hit ? ' hit' : '') + '" style="left:' + sx(tg.x) + 'px;top:' + sy(0) + 'px">' + (tg.hit ? '💥' : a.icon) + '</div>'; });
+      arena.innerHTML = '<div class="csea"></div><div class="cship" style="left:' + (sx(CX) - 50) + 'px;top:' + (sy(0) - 80) + 'px">' + shipSVG(mySail(), myFlag()) + '</div>' + t +
+        '<div class="cwind">' + (wind === 0 ? '🍃 No wind' : '🌬️ Wind ' + (wind > 0 ? '→ pushes balls further' : '← pushes balls back')) + '</div>' +
+        '<svg class="ctrail" viewBox="0 0 ' + W() + ' ' + Hh() + '"><polyline points="' + (trail || lastTrail) + '"/></svg><div class="cball" style="display:none"></div>';
+      svg = arena.querySelector('.ctrail');
+      ctr.querySelector('.av').textContent = ctr.querySelector('.ang').value + '°';
+      ctr.querySelector('.pv').textContent = ctr.querySelector('.pow').value + '%';
+      fire.innerHTML = '🔥 FIRE! <small>(shot ' + (shots + 1) + ')</small>';
+    }
+    ctr.querySelector('.ang').oninput = function () { ctr.querySelector('.av').textContent = this.value + '°'; };
+    ctr.querySelector('.pow').oninput = function () { ctr.querySelector('.pv').textContent = this.value + '%'; };
+    fire.onclick = function () {
+      if (busy) return; busy = true; shots++; Snd.play('cannon');
+      var th = (+ctr.querySelector('.ang').value) * Math.PI / 180, v = VMAX * (+ctr.querySelector('.pow').value) / 100;
+      var ball = arena.querySelector('.cball'); ball.style.display = 'block';
+      var t0 = null, pts = [];
+      function step(ts) {
+        if (!t0) t0 = ts; var t = (ts - t0) / 1000 * 1.6;
+        var x = CX + v * Math.cos(th) * t + 0.5 * wind * t * t, y = 20 + v * Math.sin(th) * t - 0.5 * G * t * t;
+        pts.push(sx(x).toFixed(1) + ',' + sy(y).toFixed(1));
+        ball.style.left = sx(x) + 'px'; ball.style.top = sy(y) + 'px';
+        svg.querySelector('polyline').setAttribute('points', pts.join(' '));
+        if (y > 0 && x < 1100 && x > -50) { requestAnimationFrame(step); return; }
+        lastTrail = pts.join(' ');
+        var hitT = targets.filter(function (tg) { return !tg.hit && Math.abs(tg.x - x) < 38; })[0];
+        if (hitT) { hitT.hit = true; Snd.play('win'); actSay(talk, 'nell', 'BOOM! Direct hit!'); }
+        else {
+          Snd.play('splash');
+          var near = targets.filter(function (tg) { return !tg.hit; }).sort(function (p, q) { return Math.abs(p.x - x) - Math.abs(q.x - x); })[0];
+          actSay(talk, 'nell', near ? (x < near.x ? 'Splash! Too short. Try more power or a different angle.' : 'Splash! Too far. Try less power.') : 'Splash!');
+        }
+        busy = false; draw();
+        if (targets.every(function (tg) { return tg.hit; })) setTimeout(function () { actComplete(s, id, '💣 Sharpshooter!', 'All targets hit in ' + shots + ' shots!', shots <= targets.length * 2 + 1 ? 3 : 2, done); }, 700);
+      }
+      requestAnimationFrame(step);
+    };
+    hookWin(function () { targets.forEach(function (t) { t.hit = true; }); draw(); actComplete(s, id, '💣 Sharpshooter!', 'test', 3, done); });
+    setScreen(s); requestAnimationFrame(function () { draw(); });
+    window.addEventListener('resize', function rs() { if (!document.body.contains(s)) { window.removeEventListener('resize', rs); return; } draw(); });
+    actSay(talk, 'nell', a.say || 'Fire, then look at the dotted line to see where the ball went. Change the angle or the power a little each time!');
+  }
+
+  // ---------- catch game (arcade) ----------
+  function actCatch(a, id, done) {
+    var s = h('div', 'screen actscreen catchbg');
+    actHeader(s, '🧺 ' + a.name, a.sub);
+    var hud = h('div', 'fishinfo'); s.appendChild(hud);
+    var arena = h('div', 'catcharena'); s.appendChild(arena);
+    var basket = h('div', 'basket', a.player); arena.appendChild(basket);
+    var row = h('div', 'row'), start = h('button', 'btn bigbtn', '▶ Start!'); row.appendChild(start); s.appendChild(row);
+    var items = [], score = 0, lives = 3, timeLeft = a.time, running = false, bx = 0.5, last = 0, spawnT = 0, ended = false;
+    function drawHud() { hud.innerHTML = 'Score: <b>' + score + '</b> / ' + a.target + ' &nbsp;·&nbsp; ' + '❤️'.repeat(lives) + '🤍'.repeat(3 - lives) + ' &nbsp;·&nbsp; ⏱️ ' + Math.ceil(timeLeft) + 's'; }
+    function setX(clientX) { var r = arena.getBoundingClientRect(); bx = Math.max(0.06, Math.min(0.94, (clientX - r.left) / r.width)); }
+    arena.addEventListener('pointermove', function (e) { setX(e.clientX); });
+    arena.addEventListener('pointerdown', function (e) { setX(e.clientX); });
+    arena.addEventListener('touchmove', function (e) { setX(e.touches[0].clientX); e.preventDefault(); }, { passive: false });
+    function loop(ts) {
+      if (!running) return;
+      var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
+      timeLeft -= dt; spawnT -= dt;
+      var W = arena.clientWidth, H = arena.clientHeight;
+      if (spawnT <= 0) {
+        var bad = Math.random() < a.badRate, e = bad ? a.bad[Math.floor(Math.random() * a.bad.length)] : a.good[Math.floor(Math.random() * a.good.length)];
+        var el = h('div', 'fall', e); arena.appendChild(el);
+        items.push({ el: el, x: 0.05 + Math.random() * 0.9, y: -40, v: 120 + Math.random() * 80 + (a.time - timeLeft) * 5, bad: bad });
+        spawnT = Math.max(0.35, 0.9 - (a.time - timeLeft) * 0.02);
+      }
+      basket.style.left = (bx * W) + 'px';
+      items = items.filter(function (it) {
+        it.y += it.v * dt; it.el.style.left = (it.x * W) + 'px'; it.el.style.top = it.y + 'px';
+        if (it.y > H - 80 && it.y < H - 20 && Math.abs(it.x * W - bx * W) < 52) {
+          it.el.remove();
+          if (it.bad) { lives--; Snd.play('bump'); arena.classList.add('hurt'); setTimeout(function () { arena.classList.remove('hurt'); }, 250); }
+          else { score++; Snd.play('coin'); }
+          drawHud(); return false;
+        }
+        if (it.y > H) { it.el.remove(); return false; }
+        return true;
+      });
+      if (Math.floor(timeLeft * 4) !== Math.floor((timeLeft + dt) * 4)) drawHud();
+      if (timeLeft <= 0 || lives <= 0) { finish(); return; }
+      requestAnimationFrame(loop);
+    }
+    function finish() {
+      if (ended) return; ended = true; running = false; items.forEach(function (it) { it.el.remove(); }); items = [];
+      var ok = score >= a.target;
+      if (ok) { actComplete(s, id, '🧺 Great catching!', 'You scored ' + score + '! ' + (a.win || ''), 3, done); return; }
+      var o = h('div', 'overlay'), c = h('div', 'card');
+      c.innerHTML = '<h2>🧺 You scored ' + score + '!</h2><p>The goal was ' + a.target + '. Want another go, or carry on with the adventure?</p>';
+      var r = h('div', 'row'), again = h('button', 'btn', '🔄 Try again'), go = h('button', 'btn green', 'Carry on ▶');
+      again.onclick = function () { o.remove(); reset(); }; go.onclick = function () { o.remove(); actComplete(s, id, '🧺 Nice try!', 'You scored ' + score + '.', 1, done); };
+      r.appendChild(again); r.appendChild(go); c.appendChild(r); o.appendChild(c); s.appendChild(o);
+    }
+    function reset() { score = 0; lives = 3; timeLeft = a.time; ended = false; drawHud(); start.style.display = ''; }
+    start.onclick = function () { start.style.display = 'none'; running = true; last = 0; spawnT = 0.3; requestAnimationFrame(loop); };
+    hookWin(function () { score = a.target; finish(); });
+    setScreen(s); drawHud();
+  }
+
+  // ---------- balance the ship ----------
+  function actBalance(a, id, done) {
+    var place = a.crates.map(function () { return 0; }); // 0 tray, -1 left, 1 right
+    var s = h('div', 'screen actscreen balancebg');
+    actHeader(s, '⚖️ ' + a.name, 'Load every crate so both sides of the ship weigh the same');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var stage = h('div', 'balstage'); s.appendChild(stage);
+    var tray = h('div', 'baltray'); s.appendChild(tray);
+    var finished = false;
+    function sum(side) { var t = 0; place.forEach(function (p, i) { if (p === side) t += a.crates[i]; }); return t; }
+    function render() {
+      var L = sum(-1), R = sum(1), diff = R - L, ang = Math.max(-14, Math.min(14, diff * 2));
+      stage.innerHTML = '<div class="balship" style="transform:rotate(' + ang + 'deg)"><div class="hold left"><div class="lbl">LEFT ' + L + ' kg</div><div class="cr">' +
+        place.map(function (p, i) { return p === -1 ? '<button class="bc" data-i="' + i + '">' + a.crates[i] + '</button>' : ''; }).join('') + '</div></div>' +
+        '<div class="mast">⛵</div><div class="hold right"><div class="lbl">RIGHT ' + R + ' kg</div><div class="cr">' +
+        place.map(function (p, i) { return p === 1 ? '<button class="bc" data-i="' + i + '">' + a.crates[i] + '</button>' : ''; }).join('') + '</div></div></div><div class="balsea"></div>';
+      tray.innerHTML = '<div class="tlbl">On the dock (tap a crate, then a side):</div>' + place.map(function (p, i) { return p === 0 ? '<button class="bc' + (sel === i ? ' sel' : '') + '" data-i="' + i + '">' + a.crates[i] + '</button>' : ''; }).join('');
+      s.querySelectorAll('.bc').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var i = +b.getAttribute('data-i'); if (place[i] !== 0) { place[i] = 0; sel = null; Snd.play('click'); render(); return; } sel = i; Snd.play('click'); render(); }; });
+      stage.querySelectorAll('.hold').forEach(function (hd) { hd.onclick = function () { if (sel === null) return; place[sel] = hd.classList.contains('left') ? -1 : 1; sel = null; Snd.play('crate'); render(); check(); }; });
+      if (place.every(function (p) { return p !== 0; })) actSay(talk, 'cookie', L === R ? 'Perfectly balanced!' : 'The ship is leaning to the ' + (L > R ? 'left' : 'right') + '! Move a crate. Tap a loaded crate to take it out.');
+    }
+    var sel = null;
+    function check() {
+      if (finished) return;
+      if (place.every(function (p) { return p !== 0; }) && sum(-1) === sum(1)) {
+        finished = true; Snd.play('piece');
+        setTimeout(function () { actComplete(s, id, '⚖️ Perfectly balanced!', 'Both sides weigh ' + sum(1) + ' kg. The ship sails straight!', 3, done); }, 700);
+      }
+    }
+    hookWin(function () { // greedy-free brute force for the test
+      var n = a.crates.length;
+      for (var m = 0; m < (1 << n); m++) { var l = 0, r = 0; for (var i = 0; i < n; i++) if (m & (1 << i)) l += a.crates[i]; else r += a.crates[i]; if (l === r) { for (i = 0; i < n; i++) place[i] = (m & (1 << i)) ? -1 : 1; render(); check(); return; } }
+    });
+    setScreen(s); render(); actSay(talk, 'cookie', a.say || 'If one side is heavier, the ship leans over. Make both sides the same!');
+  }
+
+  // ---------- secret code ----------
+  var SYMS = ['⚓', '🐚', '🦀', '🐟', '⭐', '🌙', '☀️', '🌊', '🐙', '🦑', '🐬', '🐳', '🪸', '🦭', '🐧', '🦜', '🗝️', '💎', '🧭', '🔔', '🍀', '🔥', '🌴', '🎩', '🍎', '🎈'];
+  function actCipher(a, id, done) {
+    var rnd = seeded('cipher'), letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), syms = shuffle(SYMS.slice(), rnd), map = {};
+    letters.forEach(function (L, i) { map[L] = syms[i]; });
+    var msg = a.msg.toUpperCase(), solved = {}, selL = null;
+    var used = []; msg.split('').forEach(function (c) { if (map[c] && used.indexOf(c) < 0) used.push(c); });
+    var keyLetters = used.slice(); letters.forEach(function (L) { if (keyLetters.length < used.length + 4 && keyLetters.indexOf(L) < 0 && rnd() < 0.3) keyLetters.push(L); });
+    keyLetters.sort();
+    var s = h('div', 'screen actscreen cipherbg');
+    actHeader(s, '🗝️ ' + a.name, 'Use the code key to decode the secret message');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var keyEl = h('div', 'ckey'), msgEl = h('div', 'cmsg'), kb = h('div', 'ckb');
+    s.appendChild(keyEl); s.appendChild(msgEl); s.appendChild(kb);
+    var target = null;
+    function render() {
+      keyEl.innerHTML = '<div class="kt">📜 Code key</div>' + keyLetters.map(function (L) { return '<span class="kp"><span class="ks">' + map[L] + '</span>=' + L + '</span>'; }).join('');
+      var html = '';
+      msg.split(' ').forEach(function (w) {
+        html += '<span class="cw">';
+        w.split('').forEach(function (c) {
+          if (!map[c]) { html += '<span class="cl punct">' + esc(c) + '</span>'; return; }
+          html += '<button class="cl' + (solved[c] ? ' ok' : '') + (target === c ? ' sel' : '') + '" data-c="' + c + '"><span class="sym">' + map[c] + '</span><span class="let">' + (solved[c] ? c : '_') + '</span></button>';
+        });
+        html += '</span>';
+      });
+      msgEl.innerHTML = html;
+      msgEl.querySelectorAll('button.cl').forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-c'); if (solved[c]) return; target = c; Snd.play('click'); render(); }; });
+      kb.innerHTML = target ? '<div class="kt">Which letter is ' + map[target] + ' ?</div>' + keyLetters.map(function (L) { return '<button class="ck" data-l="' + L + '">' + L + '</button>'; }).join('') : '<div class="kt">Tap a symbol in the message to decode it.</div>';
+      kb.querySelectorAll('.ck').forEach(function (b) { b.onclick = function () { guess(b.getAttribute('data-l'), b); }; });
+    }
+    function guess(L, b) {
+      if (L === target) {
+        solved[target] = 1; target = null; Snd.play('coin');
+        var next = used.filter(function (c) { return !solved[c]; })[0]; target = next || null; render();
+        if (!next) { actSay(talk, 'captain', '"' + a.msg + '"'); setTimeout(function () { actComplete(s, id, '🗝️ Code cracked!', 'The message says: <b>' + esc(a.msg) + '</b>' + (a.after ? '<br>' + esc(a.after) : ''), 3, done); }, 1400); }
+      } else { Snd.play('bump'); b.classList.add('shake2'); setTimeout(function () { b.classList.remove('shake2'); }, 400); }
+    }
+    hookWin(function () { used.forEach(function (c) { if (!solved[c]) { target = c; guess(c, kb); } }); });
+    target = used[0]; setScreen(s); render(); actSay(talk, a.who || 'patch', a.say || 'Each picture stands for a letter. Look it up in the code key!');
+  }
+
+  // ---------- rowing rhythm ----------
+  function actRow(a, id, done) {
+    var s = h('div', 'screen actscreen rowbg');
+    actHeader(s, '🚣 ' + a.name, 'Tap ROW! when the oar reaches the gold ring. Heave... HO!');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var track = h('div', 'rowtrack', '<div class="ring"></div>'); s.appendChild(track);
+    var prog = h('div', 'rowprog', '<div class="rp-boat">🚣</div><div class="rp-goal">' + a.goal + '</div>'); s.appendChild(prog);
+    var row = h('div', 'row'), btn = h('button', 'btn bigbtn', '▶ Start rowing'); row.appendChild(btn); s.appendChild(row);
+    var beat = 60 / a.bpm, notes = [], t0 = 0, running = false, hits = 0, judged = 0, travel = 2.2, ended = false;
+    for (var i = 0; i < a.beats; i++) notes.push({ t: 1.5 + i * beat * (a.pattern ? a.pattern[i % a.pattern.length] : 1), done: false, el: null });
+    // cumulative pattern times
+    var acc = 1.5; notes.forEach(function (n, i) { n.t = acc; acc += beat * (a.pattern ? a.pattern[i % a.pattern.length] : 1); });
+    function now() { return (performance.now() - t0) / 1000; }
+    function loop() {
+      if (!running) return;
+      var T = now(), W = track.clientWidth, ringX = W * 0.15;
+      notes.forEach(function (n) {
+        var dtt = n.t - T;
+        if (!n.el && dtt < travel) { n.el = h('div', 'oar', '🛶'); track.appendChild(n.el); }
+        if (n.el) { n.el.style.left = (ringX + (dtt / travel) * (W - ringX)) + 'px'; }
+        if (!n.done && dtt < -0.25) { n.done = true; judged++; if (n.el) { n.el.classList.add('miss'); } }
+        if (n.el && dtt < -0.6) { n.el.remove(); n.el = null; }
+      });
+      var frac = hits / a.beats;
+      prog.querySelector('.rp-boat').style.left = (frac * 85) + '%';
+      if (T > notes[notes.length - 1].t + 0.8) { end(); return; }
+      requestAnimationFrame(loop);
+    }
+    function tap() {
+      if (!running) return;
+      var T = now(), best = null;
+      notes.forEach(function (n) { if (!n.done && Math.abs(n.t - T) < 0.25 && (!best || Math.abs(n.t - T) < Math.abs(best.t - T))) best = n; });
+      if (best) {
+        best.done = true; judged++; hits++; if (best.el) best.el.classList.add('hit');
+        Snd.tone(Math.abs(best.t - T) < 0.1 ? 660 : 520, 0.15, 'triangle', 0.15);
+        actSay(talk, 'nell', Math.abs(best.t - T) < 0.1 ? 'PERFECT! HO!' : 'Good! HO!');
+      } else { Snd.play('bump'); }
+    }
+    function end() {
+      if (ended) return; ended = true; running = false;
+      var pct = Math.round(hits / a.beats * 100);
+      actComplete(s, id, pct >= 60 ? '🚣 Great rowing!' : '🚣 We made it!', 'You hit ' + hits + ' of ' + a.beats + ' strokes (' + pct + '%). ' + (a.win || ''), pct >= 80 ? 3 : (pct >= 50 ? 2 : 1), done);
+    }
+    btn.onclick = function () {
+      if (!running && !ended) { running = true; t0 = performance.now(); btn.innerHTML = 'ROW! 🚣'; btn.classList.add('pull'); requestAnimationFrame(loop);
+        // drum beat
+        notes.forEach(function (n) { setTimeout(function () { if (running) Snd.tone(110, 0.12, 'sine', 0.2); }, n.t * 1000); });
+        return; }
+      tap();
+    };
+    hookWin(function () { hits = a.beats; end(); });
+    setScreen(s); actSay(talk, 'nell', a.say || 'Listen to the drum. Tap ROW! every time an oar slides into the gold ring.');
+  }
+
+  // ---------- flag designer ----------
+  var FLAG_COLS = ['#1c1c1c', '#ffffff', '#d9443a', '#f2c230', '#2f6fd0', '#2fa84f', '#7b4fc9', '#f08a4b'];
+  var STAMPS = ['☠️', '🐧', '⭐', '🦜', '⚓', '🐋', '🌙', ''];
+  function actDesign(a, id, done) {
+    var grid = (save.customFlag && save.customFlag.grid) ? save.customFlag.grid.slice() : [];
+    for (var i = grid.length; i < 24; i++) grid.push(i % 6 < 3 ? 0 : 0);
+    var stamp = save.customFlag ? save.customFlag.stamp : '☠️', col = 2;
+    var s = h('div', 'screen actscreen designbg');
+    actHeader(s, '🏴 ' + a.name, 'Every pirate captain needs their own flag. Design yours!');
+    var body = h('div', 'designbody'), canvas = h('div', 'dgrid'), side = h('div', 'dside');
+    body.appendChild(canvas); body.appendChild(side); s.appendChild(body);
+    function render() {
+      canvas.innerHTML = grid.map(function (c, i) { return '<button class="dcell" data-i="' + i + '" style="background:' + FLAG_COLS[c] + '"></button>'; }).join('') + '<div class="dstamp">' + stamp + '</div>';
+      canvas.querySelectorAll('.dcell').forEach(function (b) { b.onclick = function () { grid[+b.getAttribute('data-i')] = col; Snd.play('click'); render(); }; });
+      side.innerHTML = '<div class="kt">🎨 Colour</div><div class="dpal">' + FLAG_COLS.map(function (c, i) { return '<button class="dsw' + (i === col ? ' on' : '') + '" data-c="' + i + '" style="background:' + c + '"></button>'; }).join('') + '</div>' +
+        '<div class="kt">✨ Picture</div><div class="dpal">' + STAMPS.map(function (e) { return '<button class="dst' + (e === stamp ? ' on' : '') + '" data-e="' + e + '">' + (e || '∅') + '</button>'; }).join('') + '</div>' +
+        '<div class="dprev">' + shipSVG(mySail(), 'CUSTOM-PREVIEW') + '</div>';
+      side.querySelectorAll('.dsw').forEach(function (b) { b.onclick = function () { col = +b.getAttribute('data-c'); render(); }; });
+      side.querySelectorAll('.dst').forEach(function (b) { b.onclick = function () { stamp = b.getAttribute('data-e'); Snd.play('click'); render(); }; });
+      var fill = h('button', 'btn grey small', '🪣 Fill all'); fill.onclick = function () { grid = grid.map(function () { return col; }); render(); };
+      var ok = h('button', 'btn green', '🏴 Raise my flag!');
+      ok.onclick = function () {
+        save.customFlag = { grid: grid.slice(), stamp: stamp }; if (save.owned.indexOf('flag-custom') < 0) save.owned.push('flag-custom'); save.flag = 'flag-custom'; persist();
+        actComplete(s, id, '🏴 What a flag!', 'Your flag now flies on your ship! You can change it any time at the Shipyard.', 3, done);
+      };
+      var r = h('div', 'row'); r.appendChild(fill); r.appendChild(ok); side.appendChild(r);
+    }
+    window.PG_cur.preview = function () { return { grid: grid, stamp: stamp }; };
+    hookWin(function () { side.querySelector('.btn.green').click(); });
+    setScreen(s); render();
+  }
+  function customFlagSVG(f) {
+    var out = '';
+    for (var i = 0; i < 24; i++) { var x = 52 + (i % 6) * (22 / 6), y = 2 + Math.floor(i / 6) * 3.5; out += '<rect x="' + x.toFixed(2) + '" y="' + y + '" width="' + (22 / 6 + 0.1).toFixed(2) + '" height="3.6" fill="' + FLAG_COLS[f.grid[i] || 0] + '"/>'; }
+    if (f.stamp) out += '<text x="63" y="13" font-size="10" text-anchor="middle">' + f.stamp + '</text>';
+    return out + '<rect x="52" y="2" width="22" height="14" rx="1" fill="none" stroke="rgba(0,0,0,.35)"/>';
+  }
+
   // ================= shipyard / log =================
   function showYard() {
     var s = h('div', 'screen yard'), inner = h('div', 'inner');
@@ -1794,7 +2314,8 @@
         var grid = h('div', 'shopgrid');
         C.shop.filter(function (it) { return it.kind === grp[0]; }).forEach(function (it) {
           var owned = save.owned.indexOf(it.id) >= 0, on = save.sail === it.id || save.flag === it.id || (it.kind === 'upgrade' && owned);
-          var sw = it.kind === 'sail' ? '<div class="sw" style="background:' + (it.color === 'rainbow' ? 'linear-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db)' : it.color) + ';border:2px solid rgba(0,0,0,.15)"></div>' : '<div class="sw">' + it.emoji + '</div>';
+          if (it.id === 'flag-custom' && !owned) return;
+          var sw = it.id === 'flag-custom' ? '<div class="sw" style="width:90px">' + shipSVG('#f4f1e8', 'CUSTOM') + '</div>' : it.kind === 'sail' ? '<div class="sw" style="background:' + (it.color === 'rainbow' ? 'linear-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db)' : it.color) + ';border:2px solid rgba(0,0,0,.15)"></div>' : '<div class="sw">' + it.emoji + '</div>';
           var card = h('div', 'shopitem' + (on ? ' on' : ''), sw + '<div class="n">' + esc(it.name) + '</div><div class="d">' + esc(it.desc || '') + '</div>');
           var b;
           if (!owned && it.missions) {
@@ -1802,6 +2323,11 @@
           } else if (!owned) {
             b = h('button', 'btn small', 'Buy ' + it.price + ' 🪙'); b.disabled = gold() < it.price;
             b.onclick = function () { if (gold() < it.price) return; save.spent += it.price; save.owned.push(it.id); if (it.kind === 'sail') save.sail = it.id; if (it.kind === 'flag') save.flag = it.id; persist(); Snd.play('coin'); render(); };
+          } else if (it.id === 'flag-custom') {
+            b = h('div', 'row');
+            var use = h('button', 'btn small ' + (on ? 'green' : 'grey'), on ? 'On my ship ✓' : 'Use'); use.onclick = function () { save.flag = it.id; persist(); render(); };
+            var red = h('button', 'btn small blue', '✏️ Redesign'); red.onclick = function () { showActivity('DESIGN', showYard); };
+            b.appendChild(use); b.appendChild(red);
           } else if (it.kind !== 'upgrade') {
             b = h('button', 'btn small ' + (on ? 'green' : 'grey'), on ? 'On my ship ✓' : 'Use');
             b.onclick = function () { if (it.kind === 'sail') save.sail = it.id; else save.flag = it.id; persist(); Snd.play('click'); render(); };
