@@ -20,7 +20,7 @@
     ]
   };
   L['1-2'] = {
-    name: 'Supply Run', supplies: 12,
+    name: 'Supply Run', supplies: 15,
     tip: 'Not enough food to get there! Grab a food crate on the way: each one gives +3.',
     map: [
       'P...#....',
@@ -278,6 +278,74 @@
       '....#.c~T',
       '..P.^...T',
       '....^<<<T'
+    ]
+  };
+
+
+  // ---------- Land treks (walk on islands) ----------
+  L['4-T'] = {
+    name: 'Gabo Island Trek', supplies: 16, land: true,
+    tip: 'The storm pushed us onto Gabo Island! Walk to the lighthouse cottage. Beehives are risky: 2 chances in 6 of a sting (-2 food). Bananas give +3.',
+    map: [
+      'TTTTTTTTT',
+      'P..#..S.X',
+      '.#.#.##.#',
+      '...S..c..',
+      '.##.#.#S.',
+      'c+...#...',
+      'TTTTTTTTT'
+    ]
+  };
+  L['5-T'] = {
+    name: 'Crab Beach', supplies: 16, land: true, skin: 'crab',
+    tip: 'Walk along the beach to the market. Crabs pop out of the sand every other turn: wait for the right moment!',
+    map: [
+      'P...a...#',
+      '.##.b.#.#',
+      '..c.a.#.c',
+      '.#..b....',
+      '..#.a.#b.',
+      '..#.b.#aX',
+      'TTTTTTTTT'
+    ]
+  };
+  L['6-T'] = {
+    name: 'Climbing the Cape', supplies: 21, land: true, skin: 'bird',
+    tip: 'Shearwater birds pop out of their burrows. Slippery streams slide you downhill for free, but only downhill!',
+    map: [
+      'TTTT..X.T',
+      'T..#.a#.T',
+      '..c#b.#c.',
+      '.#..a.vv.',
+      '.#c.#.vv.',
+      '...b.....',
+      'P.##..#+.'
+    ]
+  };
+  L['6-C'] = {
+    name: 'Woolamai\'s Cave', supplies: 27, land: true, fog: true, cave: true,
+    tip: 'It\'s pitch dark! You only see close by. Torches on the walls light up the cave. Watch out for bats (2 chances in 6: -2 food).',
+    map: [
+      'P..T....T',
+      '.T.T.TT.T',
+      '.T...S..L',
+      '.TTT.T.TT',
+      'L.c..T..c',
+      'T.TT.TT.T',
+      'TS....T.X'
+    ]
+  };
+  L['7-T'] = {
+    name: 'Hideout Island', supplies: 20, land: true, skin: 'crab', pickup: 'plank',
+    tip: 'Our ship needs repairs before the battle! Collect all 3 planks of wood, then get back to the boat.',
+    map: [
+      'TTTTTTTTT',
+      'P..a..k.T',
+      '.#.b.##.T',
+      '.k..+.#kT',
+      '.##.#.b.T',
+      '..c.a...X',
+      'TTTTTTTTT'
     ]
   };
 

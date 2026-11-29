@@ -39,7 +39,28 @@
     '6-3': 'Every spring, about a million shearwater birds fly all the way from near Alaska to nest at Cape Woolamai. What a trip!',
     '7-1': 'Pirate flags were called "Jolly Rogers". Pirates raised them to scare other ships into giving up without a fight.',
     '7-2': 'Clever captains always check the tides. A ship stuck on a reef at low tide can wait hours for the water to come back.',
-    '8-1': 'Australia\'s very first lighthouse was built on South Head, at the entrance to Sydney Harbour, in 1818.'
+    '8-1': 'Australia\'s very first lighthouse was built on South Head, at the entrance to Sydney Harbour, in 1818.',
+    '4-T': 'The lighthouse on Gabo Island is one of the tallest lighthouses in Australia.',
+    '5-T': 'Crabs walk sideways because of the way their legs bend. It\'s much faster for them!',
+    '6-T': 'Shearwater chicks grow up in burrows dug into the ground on Cape Woolamai.',
+    '6-C': 'Bats find their way in the dark by making tiny clicking sounds and listening to the echoes.',
+    '7-T': 'Wooden ships carried spare planks so the carpenter could patch holes in the middle of the ocean.',
+    'F1': 'Ships can talk with signal flags! Each flag has a meaning, and sailors still learn them today.',
+    'F2': 'Boats must slow down and keep their distance from whales so they don\'t frighten them or their babies.',
+    'F3': 'Before radios, admirals sent orders to a whole fleet of ships using rows of flags.',
+    'P1': 'Good campers bring water, warm clothes and bug spray. Mozzies love beaches at sunset!',
+    'P2': 'Explorers write a packing list before every expedition. Forgetting the torch can ruin a whole adventure!',
+    'C1': 'Campers like to pitch tents next to trees: they give shade in the day and shelter from the wind.',
+    'C2': 'Gabo Island is home to one of the biggest colonies of little penguins in the world!',
+    'C3': 'Phillip Island has a koala reserve with boardwalks up in the treetops, so you can see koalas up close.',
+    'H1': 'Flathead are funny flat fish that hide in the sand with only their eyes poking out!',
+    'H2': 'Australian salmon aren\'t real salmon at all. They\'re a different fish with a borrowed name!',
+    'S1': 'The Southern Cross is on Australia\'s flag! Sailors have used it for hundreds of years to find south at night.',
+    'S2': 'The two Pointer stars point to the Southern Cross. One of them, Alpha Centauri, is the closest star system to us after the Sun.',
+    'S3': 'To find south: follow the long arm of the Southern Cross about 4 and a half times, then look straight down to the horizon. Try it tonight on the ship!',
+    'D1': 'Pirates in stories bury their treasure, but real pirates almost never did. They usually spent their gold straight away!',
+    'D2': 'Sea caves are carved by waves crashing into cliffs for thousands and thousands of years.',
+    'D3': 'Watsons Bay, right next to South Head, is one of Sydney\'s oldest fishing villages.'
   };
 
   function S(who, text) { return { who: who, text: text }; }
@@ -63,7 +84,12 @@
           S('patch', 'Sail WITH the wind and we zoom 2 squares for 1 food. But we can never sail straight into it.')
         ] },
         { t: 'level', id: '1-3' },
-        { t: 'piece', text: 'Under the old wharf, wrapped in seaweed... Map Piece 1!' },
+        { t: 'scene', lines: [
+          S('patch', 'Squawk! The harbour master won\'t let us out without permission.'),
+          S('patch', 'Ships talk with flags. Watch his flags carefully, then wave the same ones back, in the same order!')
+        ] },
+        { t: 'act', id: 'F1' },
+        { t: 'piece', text: 'The harbour master hands you an old scrap of paper: "Found this under the wharf years ago..." Map Piece 1!' },
         { t: 'scene', cliff: true, lines: [
           S('patch', 'Captain... see that ship over there? Black sails. It\'s been following us all morning.'),
           S('captain', 'Who is it?'),
@@ -91,11 +117,30 @@
         ] },
         { t: 'market', id: 'sydney' },
         { t: 'piece', text: 'Stuck in a crack in the cliffs of South Head... Map Piece 2!' },
+        { t: 'scene', night: true, lines: [
+          S('nell', 'The sun is going down, Captain. Let\'s camp on the beach at Jervis Bay tonight.'),
+          S('nell', 'First we pack what we need. But our bag can only carry so much. Think about what the camp will be like!')
+        ] },
+        { t: 'act', id: 'P1' },
+        { t: 'scene', night: true, lines: [
+          S('cookie', 'Now let\'s pitch the tents! Every tree gets its own tent, and the tents mustn\'t touch.'),
+          S('cookie', 'The numbers tell you how many tents go in each row and column. It\'s like a puzzle!')
+        ] },
+        { t: 'act', id: 'C1' },
+        { t: 'scene', night: true, lines: [
+          S('cookie', 'Tents up! Now, who wants to catch dinner? Wait for the float to dip, then pull!')
+        ] },
+        { t: 'act', id: 'H1' },
+        { t: 'scene', night: true, lines: [
+          S('nell', 'Look up, Captain. No phones, no GPS out here. Real navigators use the stars!'),
+          S('nell', 'The most important stars down here make a kite shape called the Southern Cross. Can you find it?')
+        ] },
+        { t: 'act', id: 'S1' },
         { t: 'scene', cliff: true, lines: [
-          S('patch', 'Squawk! Somebody pinned a note to our mast with a fish hook!'),
+          S('patch', 'Squawk! Wake up! Somebody pinned a note to our tent with a fish hook!'),
           S('bess', 'That Penguin Gold is MINE, little captain. Turn back now... or else! ~ Barnacle Bess'),
           S('captain', 'We are NOT turning back.'),
-          S('patch', 'That\'s my captain! Tomorrow: the open ocean. Get some sleep!')
+          S('patch', 'That\'s my captain! Tomorrow: the open ocean!')
         ] }
       ]
     },
@@ -103,7 +148,7 @@
       n: 3, day: 2, title: 'Whale Highway', place: 'The open sea',
       steps: [
         { t: 'scene', lines: [
-          S('nell', 'G\'day, Captain! I\'m Nell, navigator. I read the sea like a book.'),
+          S('nell', 'Good morning, Captain! Time to tell you my secret skill.'),
           S('nell', 'If the wind is ever against us, I can get the crew rowing. One square, any direction!')
         ] },
         { t: 'join', who: 'nell' },
@@ -116,16 +161,21 @@
           S('nell', 'They pop up every other turn. A ghost whale means it will come up next turn. Don\'t get in the way!')
         ] },
         { t: 'level', id: '3-2' },
+        { t: 'scene', lines: [
+          S('lou', 'Look! A speedboat is racing straight towards the whales and their babies!'),
+          S('nell', 'Quick, Captain, signal them to slow down!')
+        ] },
+        { t: 'act', id: 'F2' },
         { t: 'level', id: '3-3' },
         { t: 'piece', text: 'A friendly whale spouted something shiny onto the deck... Map Piece 3!' },
         { t: 'scene', cliff: true, lines: [
           S('patch', 'Uh oh. Look at those clouds. Big ones. Dark ones.'),
-          S('nell', 'We\'re heading into Bass Strait. Hold on to your hat, Captain.')
+          S('nell', 'We\'re heading into a storm. Hold on to your hat, Captain.')
         ] }
       ]
     },
     {
-      n: 4, day: 2, title: 'Storm in Bass Strait', place: 'Bass Strait',
+      n: 4, day: 2, title: 'Storm at Gabo Island', place: 'Cape Howe',
       steps: [
         { t: 'scene', lines: [
           S('lou', 'Ahoy! Lookout Lou, at your service. Sharpest eyes on the sea!'),
@@ -138,11 +188,28 @@
         ] },
         { t: 'level', id: '4-1' },
         { t: 'level', id: '4-2' },
-        { t: 'level', id: '4-3' },
-        { t: 'piece', text: 'Hidden in the lighthouse keeper\'s old boot... Map Piece 4!' },
+        { t: 'scene', lines: [
+          S('lou', 'The storm is too strong! I see an island with a lighthouse: Gabo Island!'),
+          S('nell', 'Let\'s anchor and walk to the lighthouse keeper\'s cottage. On land, every step still eats food.')
+        ] },
+        { t: 'level', id: '4-T' },
+        { t: 'scene', night: true, lines: [
+          S('lou', 'The lighthouse keeper says we can camp in his garden until the storm passes.'),
+          S('cookie', 'Tents first! This garden is bigger, so it\'s a trickier puzzle.')
+        ] },
+        { t: 'act', id: 'C2' },
+        { t: 'scene', night: true, lines: [
+          S('cookie', 'The storm has passed. Let\'s fish off the jetty under the moon!')
+        ] },
+        { t: 'act', id: 'H2' },
+        { t: 'scene', night: true, lines: [
+          S('nell', 'The clouds are gone and the stars are out. Find the Southern Cross again...'),
+          S('nell', '...and this time, also find its two helpers: the Pointer stars!')
+        ] },
+        { t: 'act', id: 'S2' },
+        { t: 'piece', text: 'The lighthouse keeper digs in an old drawer: "A pirate left this here long ago." Map Piece 4!' },
         { t: 'scene', cliff: true, lines: [
-          S('lou', 'LAND HO! I can see an island! Penguin Isle!'),
-          S('patch', 'And behind us... in the lightning... black sails!'),
+          S('lou', 'Captain! Out there in the moonlight... black sails!'),
           S('bess', 'Ha ha! Sail on, little captain. Show me the way to MY treasure!')
         ] }
       ]
@@ -151,7 +218,12 @@
       n: 5, day: 3, title: 'Penguin Isle', place: 'Western Port',
       steps: [
         { t: 'scene', lines: [
-          S('patch', 'We made it! Penguin Isle!'),
+          S('nell', 'Good morning! Today we sail past Wilsons Promontory, the very bottom of mainland Australia.'),
+          S('lou', 'And there\'s still fog out there. Keep your eyes open!')
+        ] },
+        { t: 'level', id: '4-3' },
+        { t: 'scene', lines: [
+          S('lou', 'LAND HO! I can see it! Penguin Isle!'),
           S('nell', 'To reach the harbour we cross Western Port. Watch the tide: at low tide the coral reefs block the way.')
         ] },
         { t: 'level', id: '5-1' },
@@ -160,9 +232,18 @@
         ] },
         { t: 'level', id: '5-2' },
         { t: 'level', id: '5-3' },
+        { t: 'scene', lines: [
+          S('cookie', 'We\'ve anchored! The market is at the end of the beach. Let\'s walk there and sell our cargo.')
+        ] },
+        { t: 'level', id: '5-T' },
         { t: 'sell', id: 'sydney' },
         { t: 'market', id: 'island' },
-        { t: 'piece', text: 'Under a pile of shells in the harbour market... Map Piece 5! There is writing on it: "Where the little ones come home at sunset, look for the cave on the cape."' },
+        { t: 'scene', lines: [
+          S('patch', 'Squawk! Look in the sand near the jetty: giant old footprints and marks!'),
+          S('captain', 'Woolamai left directions! Let\'s follow them and dig.')
+        ] },
+        { t: 'act', id: 'D1' },
+        { t: 'piece', text: 'In the last hole, wrapped around the old key... Map Piece 5! There is writing on it: "Where the little ones come home at sunset, look for the cave on the cape."' },
         { t: 'scene', cliff: true, lines: [
           S('cookie', 'The sun is going down...'),
           S('patch', 'Shhh! Listen! Something small is crying out at sea. Peep! Peep!')
@@ -180,19 +261,46 @@
         { t: 'level', id: '6-1' },
         { t: 'level', id: '6-2' },
         { t: 'scene', lines: [
-          S('patch', '"Where the little ones come home at sunset, look for the cave on the cape." That\'s HERE!')
+          S('patch', '"Where the little ones come home at sunset, look for the cave on the cape." That\'s HERE! Cape Woolamai!')
         ] },
         { t: 'level', id: '6-3' },
         { t: 'scene', lines: [
-          S('captain', 'A cave! And inside... a treasure chest!'),
+          S('captain', 'There\'s another note from Woolamai, pinned to a rock. It\'s a riddle!'),
+          S('nell', 'It tells us what to pack for the cave. Read each line carefully, Captain.')
+        ] },
+        { t: 'act', id: 'P2' },
+        { t: 'scene', lines: [
+          S('lou', 'The cave entrance is at the top of the cape. Let\'s climb!')
+        ] },
+        { t: 'level', id: '6-T' },
+        { t: 'scene', night: true, lines: [
+          S('captain', 'Here\'s the cave. Torch on!'),
+          S('patch', 'S-s-squawk... it\'s very dark in there...')
+        ] },
+        { t: 'level', id: '6-C' },
+        { t: 'scene', night: true, lines: [
+          S('captain', 'Look, Woolamai carved directions into the cave wall! The chest must be buried here.')
+        ] },
+        { t: 'act', id: 'D2' },
+        { t: 'scene', night: true, lines: [
+          S('captain', 'THE CHEST! We found it!'),
           S('lou', 'It has a strange lock. Eight holes, shaped like... map pieces!'),
           S('bess', 'THANK you, little captain! I\'ll take THAT!'),
-          S('patch', 'SQUAWK! Bess grabbed the chest and jumped on her ship!'),
+          S('patch', 'SQUAWK! Bess grabbed the chest and ran to her ship!'),
           S('captain', 'She can\'t open it. WE have the map pieces!')
         ] },
         { t: 'piece', text: 'Bess was so busy grabbing the chest she missed what was underneath it... Map Piece 6!' },
+        { t: 'scene', night: true, lines: [
+          S('nell', 'It\'s too dark to chase her now. We camp on the clifftop and leave at dawn.'),
+          S('cookie', 'Last camp of the trip. Make it a good one, Captain!')
+        ] },
+        { t: 'act', id: 'C3' },
+        { t: 'scene', night: true, lines: [
+          S('nell', 'One last star lesson. Tonight, I\'ll show you how the Southern Cross tells you where SOUTH is.')
+        ] },
+        { t: 'act', id: 'S3' },
         { t: 'scene', cliff: true, lines: [
-          S('nell', 'She\'s heading back north, towards Sydney.'),
+          S('nell', 'Bess is heading back north, towards Sydney.'),
           S('captain', 'Then tomorrow, we chase her all the way home!')
         ] }
       ]
@@ -206,9 +314,18 @@
           S('patch', 'And don\'t let her get right next to us. Squawk!')
         ] },
         { t: 'level', id: '7-1' },
+        { t: 'scene', lines: [
+          S('cookie', 'We escaped, but one of her cannonballs made a hole in our ship!'),
+          S('nell', 'There\'s a little island. Let\'s hide there and find planks to fix the hole.')
+        ] },
+        { t: 'level', id: '7-T' },
         { t: 'level', id: '7-2' },
         { t: 'scene', lines: [
           S('bess', 'Enough running! Cannons ready, you barnacle-brained babies!'),
+          S('nell', 'Captain, signal the crew: BATTLE STATIONS!')
+        ] },
+        { t: 'act', id: 'F3' },
+        { t: 'scene', lines: [
           S('nell', 'A sea battle! Watch what Bess is about to do, and choose the right answer.'),
           S('nell', 'If she FIRES, dodge. If she DODGES, reload. If she REPAIRS, that\'s the moment to fire!')
         ] },
@@ -234,8 +351,13 @@
         ] },
         { t: 'battle', id: 'b2' },
         { t: 'scene', lines: [
-          S('bess', 'Okay, OKAY! You win! Here, take your chest back.'),
-          S('bess', 'You\'re a better sailor than me, Captain {name}. And... you have a real crew. I\'ve always sailed alone.'),
+          S('bess', 'Okay, OKAY! You win! I buried your chest on the beach at Watsons Bay, so you\'d never find it.'),
+          S('bess', 'Here are my directions. They\'re a bit messy...'),
+          S('captain', 'Crew, grab the pickaxe. One last dig!')
+        ] },
+        { t: 'act', id: 'D3' },
+        { t: 'scene', lines: [
+          S('bess', 'You found it. You\'re a better sailor than me, Captain {name}. And... you have a real crew. I\'ve always sailed alone.'),
           S('captain', 'Next time, you can sail with us, Bess.'),
           S('bess', '...Really? Then here. I found this at the Heads.')
         ] },
@@ -246,6 +368,46 @@
       ]
     }
   ];
+
+  C.activities = {
+    F1: { type: 'flags', name: 'Signal the Harbour Master', target: 5, who: 'patch', intro: 'Watch the harbour master\'s flags, then repeat them in the same order to get permission to leave!' },
+    F2: { type: 'flags', name: 'Warn the Whale Watchers', target: 6, who: 'nell', intro: 'That boat is going too fast near the whales! Repeat the signal to tell them to slow down.' },
+    F3: { type: 'flags', name: 'Battle Stations!', target: 7, who: 'nell', intro: 'Send the order to the whole crew with flags. It\'s a long one, concentrate!' },
+    P1: { type: 'pack', name: 'Pack for the Camp', cap: 8, who: 'nell',
+      clues: ['There\'s no fresh water on the beach where we\'ll camp.', 'Nights by the sea get chilly.', 'Mozzies LOVE campers at sunset.'],
+      items: [
+        { e: '💧', n: 'Water jug', w: 3, need: 0 }, { e: '🧥', n: 'Warm coat', w: 2, need: 1 }, { e: '🧴', n: 'Bug spray', w: 1, need: 2 },
+        { e: '🎸', n: 'Guitar', w: 4 }, { e: '🎳', n: 'Bowling ball', w: 5 }, { e: '🧸', n: 'Teddy', w: 1 },
+        { e: '🍰', n: 'Cake', w: 2 }, { e: '📺', n: 'Television', w: 6 }, { e: '🛹', n: 'Skateboard', w: 3 }
+      ] },
+    P2: { type: 'pack', name: 'Pack for the Expedition', cap: 10, who: 'letter',
+      clues: ['Where my chest sleeps, the sun has never shone.', 'To reach it, climb down where only goats would dare.', 'Then dig, dig, dig where the penguin points.'],
+      items: [
+        { e: '🔦', n: 'Torch', w: 1, need: 0 }, { e: '🪢', n: 'Rope', w: 3, need: 1 }, { e: '⛏️', n: 'Pickaxe', w: 4, need: 2 },
+        { e: '🪁', n: 'Kite', w: 2 }, { e: '🍉', n: 'Watermelon', w: 4 }, { e: '🧱', n: 'Bricks', w: 5 },
+        { e: '🕶️', n: 'Sunglasses', w: 1 }, { e: '☂️', n: 'Umbrella', w: 2 }, { e: '⚽', n: 'Football', w: 1 }
+      ] },
+    C1: { type: 'tents', name: 'Beach Camp', n: 5, trees: [[2, 2], [4, 4], [1, 4]], rows: [0, 1, 0, 1, 1], cols: [1, 0, 1, 0, 1], sol: [[2, 1], [4, 3], [0, 4]] },
+    C2: { type: 'tents', name: 'Gabo Island Camp', n: 6, trees: [[5, 3], [0, 1], [5, 1], [2, 2], [3, 4]], rows: [1, 1, 1, 1, 0, 1], cols: [0, 1, 1, 1, 0, 2], sol: [[5, 2], [1, 1], [5, 0], [2, 3], [3, 5]] },
+    C3: { type: 'tents', name: 'Clifftop Camp', n: 6, trees: [[5, 0], [2, 5], [0, 3], [1, 2], [4, 5], [4, 2]], rows: [0, 2, 1, 0, 2, 1], cols: [1, 1, 1, 1, 0, 2], sol: [[5, 1], [2, 4], [0, 4], [1, 1], [5, 5], [3, 2]] },
+    H1: { type: 'fish', name: 'Catch Dinner', casts: 7, fish: [['🐟', 'Flathead'], ['🐠', 'Snapper'], ['🐟', 'Whiting'], ['🐡', 'Toadfish'], ['🦑', 'Squid'], ['👢', 'Old boot']] },
+    H2: { type: 'fish', name: 'Midnight Fishing', casts: 7, fish: [['🐟', 'Australian salmon'], ['🐠', 'Leatherjacket'], ['🐟', 'Tailor'], ['🐙', 'Octopus'], ['🦀', 'Grumpy crab'], ['🧦', 'Smelly sock']] },
+    S1: { type: 'stars', name: 'The Southern Cross', rot: -20, pointers: false, south: false, seed: 11 },
+    S2: { type: 'stars', name: 'The Pointers', rot: 25, pointers: true, south: false, seed: 23 },
+    S3: { type: 'stars', name: 'Find South', rot: -35, pointers: true, south: true, seed: 37 },
+    D1: { type: 'dig', name: 'Woolamai\'s Footsteps', skin: 'beach',
+      marks: [{ e: '🪨', n: 'Big Rock', p: [1, 5] }, { e: '🌴', n: 'Tall Palm', p: [5, 5] }, { e: '⚓', n: 'Old Anchor', p: [3, 0] }],
+      rounds: [{ from: 0, steps: [['N', 3], ['E', 2]] }, { from: 1, steps: [['N', 2], ['W', 4]] }, { from: 2, steps: [['S', 4], ['E', 3], ['N', 1]] }],
+      finds: ['🪙 a gold coin!', '🐚 a shell with a scratched message: "Look at the cape..."', '🗝️ an old key with a penguin on it!'] },
+    D2: { type: 'dig', name: 'The Cave Floor', skin: 'cave',
+      marks: [{ e: '🕯️', n: 'Candle', p: [0, 0] }, { e: '💀', n: 'Skull', p: [6, 1] }, { e: '🗿', n: 'Stone Face', p: [1, 6] }],
+      rounds: [{ from: 0, steps: [['E', 3], ['S', 2]] }, { from: 1, steps: [['S', 3], ['W', 2]] }, { from: 2, steps: [['N', 2], ['E', 4], ['N', 1]] }],
+      finds: ['🦴 an old fish bone... yuck!', '🪙 a gold coin!', '🧰 THE TREASURE CHEST!'] },
+    D3: { type: 'dig', name: 'Bess\'s Directions', skin: 'beach',
+      marks: [{ e: '⛱️', n: 'Umbrella', p: [6, 6] }, { e: '🛶', n: 'Canoe', p: [0, 3] }, { e: '🏰', n: 'Sandcastle', p: [3, 1] }],
+      rounds: [{ from: 0, steps: [['N', 2], ['W', 3]] }, { from: 1, steps: [['E', 2], ['S', 3]] }, { from: 2, steps: [['E', 2], ['S', 2], ['W', 1]] }],
+      finds: ['🥾 Bess\'s smelly old boot!', '🪙 a gold coin!', '🧰 THE TREASURE CHEST!'] }
+  };
 
   C.markets = {
     sydney: {

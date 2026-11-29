@@ -20,7 +20,7 @@
   var KEY = 'penguin-gold-v1';
   function freshSave() {
     return {
-      v: 1, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
+      v: 2, name: '', firstPlay: null, chapter: 1, step: 0, done: [], stars: {}, coins: {},
       pieces: 0, facts: [], trade: { purse: 10, cargo: null, market: null, paid: 0 }, tradeGold: 0, bonusGold: 0,
       spent: 0, owned: ['sail-white', 'flag-skull'], sail: 'sail-white', flag: 'flag-skull',
       extraUnlock: 0, muted: false, battles: {}, finished: false
@@ -29,12 +29,14 @@
   var save;
   try { save = JSON.parse(localStorage.getItem(KEY)) || freshSave(); } catch (e) { save = freshSave(); }
   var fs = freshSave(); for (var k in fs) if (save[k] === undefined) save[k] = fs[k];
+  if (save.v !== 2) { save.v = 2; save.step = 0; }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } }
   function gold() {
     var g = 0; for (var id in save.coins) g += save.coins[id];
     return g + save.tradeGold + save.bonusGold - save.spent;
   }
   function totalStars() { var n = 0; for (var id in save.stars) n += save.stars[id].filter(Boolean).length; return n; }
+  function maxStars() { var n = 0; C.chapters.forEach(function (ch) { ch.steps.forEach(function (st) { if (st.t === 'level') n += 3; }); }); return n; }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function dayIndex() {
     if (!save.firstPlay) return 0;
@@ -56,7 +58,7 @@
       } catch (e) { }
     },
     tone: function (f, d, type, vol, when, slideTo) {
-      if (!this.ctx) return;
+      if (!this.ctx || save.muted) return;
       var t = this.ctx.currentTime + (when || 0), o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
       if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + d);
@@ -64,7 +66,7 @@
       o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + d + 0.05);
     },
     noise: function (d, vol, freq, when) {
-      if (!this.ctx) return;
+      if (!this.ctx || save.muted) return;
       var t = this.ctx.currentTime + (when || 0), n = Math.floor(this.ctx.sampleRate * d);
       var b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), data = b.getChannelData(0);
       for (var i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
@@ -280,7 +282,7 @@
     d.innerHTML = '<summary>Grown-ups</summary>';
     var box = h('div', 'gbox');
     var info = h('div', '', 'Trip day: ' + (dayIndex() + 1) + (save.firstPlay ? ' (started ' + save.firstPlay + ')' : ' (not started)') +
-      ' · Chapters open: ' + allowed() + '/8 · Done: ' + save.done.length + '/8 · Stars: ' + totalStars() + '/60');
+      ' · Chapters open: ' + allowed() + '/8 · Done: ' + save.done.length + '/8 · Stars: ' + totalStars() + '/' + maxStars());
     box.appendChild(info);
     function gb(label, fn) { var b = h('button', '', label); b.onclick = fn; box.appendChild(b); }
     gb('🔓 Open the next chapter now', function () { save.extraUnlock++; persist(); showMap('🔓 One more chapter is open.'); });
@@ -310,6 +312,7 @@
         case 'piece': showPiece(st.text, done); break;
         case 'jigsaw': showJigsaw(done); break;
         case 'ending': showEnding(done); break;
+        case 'act': showActivity(st.id, done); break;
         default: done();
       }
     }
@@ -361,16 +364,22 @@
     app.firstChild.appendChild(o);
   }
 
+  function starsBg() {
+    var out = '', r = 7;
+    for (var i = 0; i < 60; i++) { r = (r * 9301 + 49297) % 233280; var x = r / 233280 * 100; r = (r * 9301 + 49297) % 233280; var y = r / 233280 * 55;
+      out += '<div class="bgstar" style="left:' + x + '%;top:' + y + '%;animation-delay:' + (i % 7) * 0.4 + 's"></div>'; }
+    return out;
+  }
   // ================= scenes =================
   var SKY = { 1: ['#bfe6ff', '#5fb2ef'], 2: ['#c9ecff', '#3a9bd8'], 3: ['#a8dcff', '#2a7fc0'], 4: ['#7a8ea3', '#2f4459'],
     5: ['#ffe9b8', '#58b4e6'], 6: ['#ffb36b', '#c0577a'], 7: ['#9cc9ea', '#2a6fa5'], 8: ['#ffd9a0', '#3a7fc0'] };
   function showScene(st, done, chn) {
     var lines = st.lines, i = 0;
-    var sky = SKY[chn] || SKY[1];
+    var sky = st.night ? ['#0b1638', '#24356b'] : (SKY[chn] || SKY[1]);
     var s = h('div', 'screen scene');
     s.style.background = 'linear-gradient(' + sky[0] + ',' + sky[1] + ' 60%, #0f4c7a)';
     s.innerHTML = '<div class="waves"></div><div class="cloud" style="top:8%;left:-10%">☁️</div><div class="cloud" style="top:20%;left:-30%;animation-delay:-12s">☁️</div>' +
-      '<div class="sceneship">' + shipSVG(mySail(), myFlag()) + '</div>' + (chn === 6 || chn === 8 ? '<div class="sun">🌅</div>' : '');
+      '<div class="sceneship">' + shipSVG(mySail(), myFlag()) + '</div>' + (st.night ? starsBg() + '<div class="sun">🌙</div><div class="campfire">⛺🔥</div>' : (chn === 6 || chn === 8 ? '<div class="sun">🌅</div>' : ''));
     var who = h('div', 'who'), sp = h('div', 'speech'), nm = h('div', 'name'), tx = h('div', 'txt');
     var nx = h('button', 'btn next small', 'Next ▶');
     sp.appendChild(nm); sp.appendChild(tx); sp.appendChild(nx);
@@ -415,17 +424,19 @@
     var lv = LV[id], info = E.parse(lv), chn = +id.split('-')[0]; window.PG_cur = { kind: 'level', id: id, get st() { return st; }, get busy() { return busy; } };
     var bonus = save.owned.indexOf('up-food') >= 0 ? 1 : 0;
     var st, hist, busy = false, revealed, hintDir = null, ts = 60, layoutT;
-    var crewOn = { patch: true, cookie: chn >= 2, nell: chn >= 3, lou: chn >= 4 && !!lv.fog };
-    var skin = { seal: '🦭', whale: '🐋', penguin: '🐧' }[lv.skin || 'seal'];
+    var land = !!lv.land, cave = !!lv.cave;
+    var crewOn = { patch: true, cookie: chn >= 2, nell: chn >= 3 && !land, lou: chn >= 4 && !!lv.fog };
+    var skin = { seal: '🦭', whale: '🐋', penguin: '🐧', crab: '🦀', bird: '🐦' }[lv.skin || 'seal'];
+    var pickup = lv.pickup === 'plank' ? { e: '🪵', n: 'Planks', one: 'plank' } : { e: '🐧', n: 'Chicks rescued', one: 'chick' };
 
-    var s = h('div', 'screen lvl');
+    var s = h('div', 'screen lvl' + (land ? ' landlvl' : '') + (cave ? ' cavelvl' : ''));
     var top = h('div', 'topbar');
     var back = h('button', 'iconbtn', '🗺️'), undo = h('button', 'iconbtn', '↩️'), rst = h('button', 'iconbtn', '🔄'), helpb = h('button', 'iconbtn', '❔');
     var nm = h('div', 'lvname', 'Chapter ' + chn + ' · ' + esc(lv.name));
     top.appendChild(back); top.appendChild(nm); top.appendChild(helpb); top.appendChild(undo); top.appendChild(rst);
     var body = h('div', 'lvbody'), bw = h('div', 'boardwrap'), board = h('div', 'board');
     var tilesEl = h('div', ''), itemsEl = h('div', ''), fogEl = h('div', '');
-    var ship = h('div', 'ship'), shipInner = h('div', 'inner', shipSVG(mySail(), myFlag()));
+    var ship = h('div', 'ship'), shipInner = h('div', 'inner', land ? '<div class="walker">🧒</div>' : shipSVG(mySail(), myFlag()));
     ship.appendChild(shipInner);
     var bess = null;
     if (info.bess) { bess = h('div', 'ship bess'); bess.appendChild(h('div', 'inner', shipSVG('#2b2b2b', '☠️', true))); }
@@ -491,7 +502,21 @@
       for (var y = 0; y < info.h; y++) for (var x = 0; x < info.w; x++) {
         var c = info.grid[y][x], cls = 'tile', inner = '';
         var pos = 'left:' + (x * ts) + 'px;top:' + (y * ts) + 'px;width:' + ts + 'px;height:' + ts + 'px';
-        if (c === '#') { cls += ' t-rock'; inner = '🪨'; }
+        if (land && c === '#') { cls += cave ? ' t-cave' : ' t-grass'; inner = cave ? '🪨' : ((x + y) % 3 ? '🌳' : '🪨'); }
+        else if (land && c === 'T') { cls += cave ? ' t-cavewall' : ' t-jungle'; inner = cave ? '' : ((x * 5 + y * 3) % 4 ? '🌿' : '🌴'); }
+        else if (land && c === 'L' && cave) { cls += ' t-cavewall'; inner = '<span class="torch">🔥</span>'; }
+        else if (land && E.CURRENTS[c]) {
+          var rot2 = { E: 0, S: 90, W: 180, N: 270 }[E.CURRENTS[c]];
+          cls += ' t-stream'; inner = '<div style="transform:rotate(' + rot2 + 'deg)"><span>➜</span></div>';
+        }
+        else if (land && c === 'S') { cls += cave ? ' t-cave' : ' t-grass'; inner = (cave ? '🦇' : '🐝') + '<span class="die">⚀⚁</span>'; }
+        else if (land && c === 'X') { cls += cave ? ' t-cave' : ' t-sand'; inner = '<div class="goalx"></div>'; }
+        else if (land && (c === 'a' || c === 'b')) {
+          var up2 = E.toggleBlocked(c, st.turn) && !(st.x === x && st.y === y);
+          cls += (cave ? ' t-cave' : ' t-sand') + ' tog ' + (up2 ? 'up' : 'ghost'); inner = '<span>' + skin + '</span>';
+        }
+        else if (land) { cls += cave ? ' t-cave' : (((x * 3 + y * 7) % 5) ? ' t-sand' : ' t-sand alt'); }
+        else if (c === '#') { cls += ' t-rock'; inner = '🪨'; }
         else if (c === 'T') { cls += ' t-land'; var r = (x * 7 + y * 13) % 9; inner = r === 0 ? '🌴' : (r === 4 ? '🌳' : ''); }
         else if (c === 'L') { cls += ' t-land'; inner = lighthouseSVG(); }
         else if (c === '~') { cls += ' t-reef ' + (high ? 'under' : 'exposed'); inner = '<span>🪸</span>'; }
@@ -507,11 +532,11 @@
         }
         else { cls += ' t-water' + ((x + y) % 2 ? ' alt' : ''); }
         html += '<div class="' + cls + '" style="' + pos + '">' + inner + '</div>';
-        if (lv.fog && !revealed[key(x, y)]) fog += '<div class="fog" style="' + pos + '">☁️</div>';
+        if (lv.fog && !revealed[key(x, y)]) fog += '<div class="fog" style="' + pos + '">' + (cave ? '?' : '☁️') + '</div>';
       }
       info.coins.forEach(function (p, i) { if (!(st.coins & (1 << i))) items += itemHTML(p, 'coin', '🪙'); });
-      info.crates.forEach(function (p, i) { if (!(st.crates & (1 << i))) items += itemHTML(p, 'crate', '📦<span class="plus">+3</span>'); });
-      info.chicks.forEach(function (p, i) { if (!(st.chicks & (1 << i))) items += itemHTML(p, 'chick', '<span class="buoy">🛟</span><span class="pg">🐧</span>'); });
+      info.crates.forEach(function (p, i) { if (!(st.crates & (1 << i))) items += itemHTML(p, 'crate', (land ? '🍌' : '📦') + '<span class="plus">+3</span>'); });
+      info.chicks.forEach(function (p, i) { if (!(st.chicks & (1 << i))) items += itemHTML(p, 'chick', lv.pickup === 'plank' ? '🪵' : '<span class="buoy">🛟</span><span class="pg">🐧</span>'); });
       tilesEl.innerHTML = html; itemsEl.innerHTML = items; fogEl.innerHTML = fog;
     }
     function itemHTML(p, cls, inner) {
@@ -521,7 +546,7 @@
       var wind = E.windAt(lv, st.turn), html = '';
       html += '<div class="stat' + (st.supplies <= 3 ? ' low' : '') + '"><div class="k">Food</div><div class="v">🍖 ' + st.supplies + '</div></div>';
       html += '<div class="stat"><div class="k">Coins</div><div class="v">🪙 ' + popcount(st.coins) + '/' + info.coins.length + '</div></div>';
-      if (info.chicks.length) html += '<div class="stat wide"><div class="k">Chicks rescued</div><div class="v">🐧 ' + popcount(st.chicks) + '/' + info.chicks.length + '</div></div>';
+      if (info.chicks.length) html += '<div class="stat wide"><div class="k">' + pickup.n + '</div><div class="v">' + pickup.e + ' ' + popcount(st.chicks) + '/' + info.chicks.length + '</div></div>';
       if (wind) {
         var rot = { N: 0, E: 90, S: 180, W: 270 }[wind];
         var fc = '';
@@ -529,7 +554,7 @@
         html += '<div class="stat wide"><div class="windrose"><span class="c" style="top:1px">N</span><span class="c" style="bottom:1px">S</span><span class="c" style="left:3px">W</span><span class="c" style="right:3px">E</span>' +
           '<div class="arr" style="transform:rotate(' + rot + 'deg)">↑</div></div><div style="text-align:left"><div class="k" style="font-size:12px;font-weight:800;color:#8a7350">WIND BLOWS ' + DIRNAME[wind].toUpperCase() + '</div>' +
           '<div class="forecast">Next: ' + fc + '</div></div></div>';
-      } else if (chn >= 1 && lv.id !== '1-1' && lv.id !== '1-2') {
+      } else if (!land && lv.id !== '1-1' && lv.id !== '1-2') {
         html += '<div class="stat wide"><div class="k">Wind</div><div class="v" style="font-size:18px">🍃 Calm: sail any way</div></div>';
       }
       if (lv.tide) {
@@ -547,7 +572,7 @@
         b.className = cls;
         b.innerHTML = '<span class="d">' + d + '</span>' + (cls.indexOf('blocked') >= 0 ? '🚫' : ARROW[d]) + extra;
       });
-      padBtns.WAIT.innerHTML = '⚓<span class="d">wait</span>';
+      padBtns.WAIT.innerHTML = (land ? '⏳' : '⚓') + '<span class="d">wait</span>';
       padBtns.WAIT.className = 'wait' + (hintDir === 'WAIT' ? ' hint' : '');
       for (var k in crewBtns) {
         var dis = false;
@@ -584,7 +609,7 @@
           var it = itemsEl.querySelector('[data-k="' + key(x, y) + '"]'); if (it) it.classList.add('gone');
           if (e.t === 'coin') { Snd.play('coin'); floatText(x, y, '+1 🪙', '#ffe066'); }
           if (e.t === 'crate') { Snd.play('crate'); floatText(x, y, '+3 🍖', '#9dffb0'); }
-          if (e.t === 'chick') { Snd.play('chick'); floatText(x, y, 'Peep! 🐧', '#fff'); }
+          if (e.t === 'chick') { Snd.play('chick'); floatText(x, y, lv.pickup === 'plank' ? '+1 🪵' : 'Peep! 🐧', '#fff'); }
         }
       });
     }
@@ -604,7 +629,7 @@
             place(ship, e.path[q][0], e.path[q][1]); await wait(150); collectFx(ev, e.path[q][0], e.path[q][1]);
           }
         } else if (e.t === 'wait') {
-          Snd.play('wait'); floatText(st.x, st.y, '⚓ Waiting...'); await wait(380);
+          Snd.play('wait'); floatText(st.x, st.y, land ? '⏳ Waiting...' : '⚓ Waiting...'); await wait(380);
         } else if (e.t === 'storm') {
           await stormFx(e);
         } else if (e.t === 'bess') {
@@ -617,9 +642,10 @@
         Snd.play('storm');
         var o = h('div', 'overlay'), c = h('div', 'card');
         var faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-        c.innerHTML = '<h2>⛈️ Storm! Roll the dice...</h2><div class="dice">' + faces[e.face - 1] + '</div>' +
-          '<p style="font-size:24px;font-weight:900">' + (e.hit ? 'You rolled ' + e.face + ': ⚡ LIGHTNING! -2 food' : 'You rolled ' + e.face + ': Phew, the storm missed us!') + '</p>' +
-          '<p style="font-size:16px;color:#8a7350">1 or 2 = lightning (2 chances out of 6) · 3, 4, 5, 6 = safe</p>';
+        var what = land ? (cave ? ['🦇 Bats!', 'BATS swoop down! You drop 2 food', 'the bats stayed asleep', 'bats'] : ['🐝 Bees!', 'OUCH, a sting! You drop 2 food', 'the bees ignored us', 'a sting']) : ['⛈️ Storm!', '⚡ LIGHTNING! -2 food', 'the storm missed us', 'lightning'];
+        c.innerHTML = '<h2>' + what[0] + ' Roll the dice...</h2><div class="dice">' + faces[e.face - 1] + '</div>' +
+          '<p style="font-size:24px;font-weight:900">You rolled ' + e.face + ': ' + (e.hit ? what[1] : 'Phew, ' + what[2] + '!') + '</p>' +
+          '<p style="font-size:16px;color:#8a7350">1 or 2 = ' + what[3] + ' (2 chances out of 6) · 3, 4, 5, 6 = safe</p>';
         o.appendChild(c); s.appendChild(o);
         if (e.hit) { setTimeout(function () { var f = h('div', 'flash'); s.appendChild(f); setTimeout(function () { f.remove(); }, 600); }, 700); }
         setTimeout(function () { if (!e.hit) Snd.play('safe'); }, 750);
@@ -633,7 +659,7 @@
       var r = E.step(info, lv, st, a);
       if (!r.ok) {
         var e = r.ev[0];
-        if (e.t === 'bump') { Snd.play('bump'); ship.classList.remove('shake'); void ship.offsetWidth; ship.classList.add('shake'); say('patch', 'Bonk! We can\'t sail that way.', 1800); }
+        if (e.t === 'bump') { Snd.play('bump'); ship.classList.remove('shake'); void ship.offsetWidth; ship.classList.add('shake'); say('patch', land ? 'Bonk! We can\'t walk that way.' : 'Bonk! We can\'t sail that way.', 1800); }
         if (e.t === 'against') { Snd.play('against'); say('nell', 'We can\'t sail straight into the wind! Try another way, or drop the anchor ⚓ and wait for the wind to change.'); }
         return;
       }
@@ -644,7 +670,7 @@
       reveal(); renderTiles(); renderHud();
       busy = false;
       var evs = r.ev.map(function (x) { return x.t; });
-      if (evs.indexOf('needchicks') >= 0) say('cookie', 'Wait! We still have lost chicks out at sea. Rescue them all first!');
+      if (evs.indexOf('needchicks') >= 0) say('cookie', lv.pickup === 'plank' ? 'Wait! We still need more planks to fix the ship!' : 'Wait! We still have lost chicks out at sea. Rescue them all first!');
       if (st.status === 'win') { await wait(250); win(); }
       else if (st.status === 'lose') { await wait(250); lose(st.reason); }
       else if (st.supplies === 3 && prev.supplies > 3) say('cookie', 'Careful, Captain, only 3 food left!', 2500);
@@ -691,7 +717,7 @@
       var o = h('div', 'overlay'), c = h('div', 'card');
       var starsHtml = nowS.map(function (v, i) { return '<span class="s' + (v ? '' : ' off') + '" style="animation-delay:' + (i * 0.25) + 's">⭐</span>'; }).join('');
       var hint3 = !c2 ? 'Collect all the coins for the 2nd ⭐' : (!c3 ? 'Do it without crew help for the 3rd ⭐' : 'PERFECT voyage, Captain!');
-      c.innerHTML = '<h2>⚓ Voyage complete!</h2><div class="stars">' + starsHtml + '</div>' +
+      c.innerHTML = '<h2>' + (land ? '🥾 Trek complete!' : '⚓ Voyage complete!') + '</h2><div class="stars">' + starsHtml + '</div>' +
         '<p>' + hint3 + '</p>' + (gained ? '<p><b>+' + gained + ' 🪙 gold</b> for the Shipyard</p>' : '') +
         (C.facts[id] ? '<div class="factcard"><b>📖 Captain\'s Log' + (newFact ? ' (new!)' : '') + '</b><br>' + esc(C.facts[id]) + '</div>' : '');
       var row = h('div', 'row');
@@ -721,7 +747,7 @@
     }
     function intro() {
       var o = h('div', 'overlay'), c = h('div', 'card');
-      var goals = '⭐ Reach the big <b style="color:#d9443a">X</b>' + (info.chicks.length ? ' with all ' + info.chicks.length + ' chicks 🐧' : '') +
+      var goals = '⭐ Reach the big <b style="color:#d9443a">X</b>' + (info.chicks.length ? ' with all ' + info.chicks.length + ' ' + pickup.one + 's ' + pickup.e : '') +
         '<br>⭐ Collect all ' + info.coins.length + ' coins 🪙<br>⭐ No help from the crew';
       c.innerHTML = '<h2>' + esc(lv.name) + '</h2><p>' + esc(lv.tip) + '</p><div class="goals">' + goals + '</div>' +
         '<p style="font-size:17px;color:#8a7350">You start with 🍖 ' + (lv.supplies + bonus) + ' food. Every move or wait eats 1.</p>';
@@ -1007,10 +1033,476 @@
       var c = h('div', 'screen ending');
       c.innerHTML = '<div class="cert"><div style="font-size:60px">🏆</div><h2>Certificate of Bravery</h2><p style="font-size:20px">This certifies that</p>' +
         '<div class="nm">Captain ' + esc(save.name) + '</div><p style="font-size:20px;line-height:1.5">sailed from Sydney to Penguin Isle and back, rescued the lost penguin chicks, outsmarted Barnacle Bess and found the legendary <b>Penguin Gold</b>.</p>' +
-        '<p style="font-size:22px;font-weight:900">⭐ ' + totalStars() + ' / 60 stars · 🪙 ' + gold() + ' gold</p><p style="font-size:16px;color:#8a7350">' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' · signed: Patch 🦜, Cookie, Nell, Lou (and Bess)</p></div>';
+        '<p style="font-size:22px;font-weight:900">⭐ ' + totalStars() + ' / ' + maxStars() + ' stars · 🪙 ' + gold() + ' gold</p><p style="font-size:16px;color:#8a7350">' + d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' · signed: Patch 🦜, Cookie, Nell, Lou (and Bess)</p></div>';
       var b = h('button', 'btn green', 'Back to the map 🗺️'); b.style.marginTop = '20px';
       b.onclick = done; c.appendChild(b); setScreen(c); confetti(c, 80);
     }
+  }
+
+  // ================= activities =================
+  function showActivity(id, done) {
+    var a = C.activities[id];
+    window.PG_cur = { kind: 'act', type: a.type, id: id };
+    var fn = { flags: actFlags, pack: actPack, tents: actTents, fish: actFish, stars: actStars, dig: actDig }[a.type];
+    fn(a, id, done);
+  }
+  function actHeader(s, title, sub) {
+    var top = h('div', 'acthead', '<div class="t">' + esc(title) + '</div>' + (sub ? '<div class="st">' + sub + '</div>' : ''));
+    s.appendChild(top); return top;
+  }
+  function actComplete(s, id, title, msg, goldVal, done) {
+    var before = save.coins[id] || 0;
+    if (goldVal > before) save.coins[id] = goldVal;
+    var gained = Math.max(0, goldVal - before);
+    var newFact = save.facts.indexOf(id) < 0; if (newFact) save.facts.push(id);
+    persist();
+    var o = h('div', 'overlay'), c = h('div', 'card');
+    c.innerHTML = '<h2>' + title + '</h2><p>' + msg + '</p>' + (gained ? '<p><b>+' + gained + ' 🪙 gold</b> for the Shipyard</p>' : '') +
+      (C.facts[id] ? '<div class="factcard"><b>📖 Captain\'s Log' + (newFact ? ' (new!)' : '') + '</b><br>' + esc(C.facts[id]) + '</div>' : '');
+    var row = h('div', 'row'), b = h('button', 'btn green', 'Onwards! ▶');
+    b.onclick = function () { o.remove(); done(); };
+    row.appendChild(b); c.appendChild(row); o.appendChild(c); s.appendChild(o);
+    Snd.play('win'); confetti(s, 60);
+  }
+  function actSay(el, who, text) {
+    var ca = C.cast[who] || C.cast.patch;
+    el.innerHTML = '<span class="e">' + ca.emoji + '</span><span>' + T(text) + '</span>';
+  }
+
+  // ---------- signal flags (memory) ----------
+  var FLAGS = [
+    { cls: 'fl0', tone: 392, sym: '●' }, { cls: 'fl1', tone: 494, sym: '▲' },
+    { cls: 'fl2', tone: 587, sym: '■' }, { cls: 'fl3', tone: 698, sym: '★' }
+  ];
+  function actFlags(a, id, done) {
+    var s = h('div', 'screen actscreen flagsbg');
+    actHeader(s, '🚩 ' + a.name, 'Repeat the signal: ' + a.target + ' flags to win');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var prog = h('div', 'flagprog'); s.appendChild(prog);
+    var pad = h('div', 'flagpad'); s.appendChild(pad);
+    var seq = [], len = 3, pos = 0, phase = 'show', mistakes = 0;
+    for (var i = 0; i < a.target; i++) seq.push(Math.floor(Math.random() * 4));
+    window.PG_cur.seq = seq; Object.defineProperty(window.PG_cur, 'phase', { get: function () { return phase; } }); Object.defineProperty(window.PG_cur, 'len', { get: function () { return len; } });
+    var btns = FLAGS.map(function (f, i) {
+      var b = h('button', 'flagbtn ' + f.cls, '<span>' + f.sym + '</span>');
+      b.onclick = function () { tap(i); };
+      pad.appendChild(b); return b;
+    });
+    function light(i, ms) {
+      btns[i].classList.add('lit'); Snd.tone(FLAGS[i].tone, 0.35, 'triangle', 0.15);
+      return wait(ms || 450).then(function () { btns[i].classList.remove('lit'); return wait(180); });
+    }
+    function drawProg() {
+      var t = '';
+      for (var i = 0; i < a.target; i++) t += '<span class="pd' + (i < len ? ' on' : '') + (i < pos && phase === 'input' ? ' ok' : '') + '"></span>';
+      prog.innerHTML = t;
+    }
+    async function show() {
+      phase = 'show'; pos = 0; drawProg();
+      actSay(talk, a.who, len === 3 ? a.intro : 'Watch carefully... ' + len + ' flags this time!');
+      pad.classList.add('locked');
+      await wait(900);
+      for (var i = 0; i < len; i++) await light(seq[i], 520);
+      pad.classList.remove('locked');
+      phase = 'input'; drawProg();
+      actSay(talk, a.who, 'Your turn! Tap the ' + len + ' flags in the same order.');
+    }
+    async function tap(i) {
+      if (phase !== 'input') return;
+      light(i, 250);
+      if (i !== seq[pos]) {
+        phase = 'wait'; mistakes++; Snd.play('against');
+        actSay(talk, 'patch', 'Squawk! Wrong flag. Watch again!');
+        await wait(1200); show(); return;
+      }
+      pos++; drawProg();
+      if (pos === len) {
+        phase = 'wait';
+        if (len === a.target) {
+          await wait(500);
+          actComplete(s, id, '🚩 Message received!', mistakes === 0 ? 'Perfect signalling, not a single mistake!' : 'Signal sent! Great memory, Captain.', 3, done);
+          return;
+        }
+        Snd.play('safe'); actSay(talk, a.who, 'Yes! Now a longer one...');
+        len++; await wait(1100); show();
+      }
+    }
+    setScreen(s); show();
+  }
+
+  // ---------- backpack ----------
+  function actPack(a, id, done) {
+    var s = h('div', 'screen actscreen packbg');
+    actHeader(s, '🎒 ' + a.name, 'Read the clues. Pack what you need, but the bag can only hold ' + a.cap + ' kg!');
+    var wrap = h('div', 'packwrap'); s.appendChild(wrap);
+    var clues = h('div', 'clues'), right = h('div', 'packright');
+    wrap.appendChild(clues); wrap.appendChild(right);
+    var inBag = {}, tries = 0;
+    var who = C.cast[a.who];
+    function weight() { var w = 0; a.items.forEach(function (it, i) { if (inBag[i]) w += it.w; }); return w; }
+    function render(flash) {
+      clues.innerHTML = '<div class="cluehead">' + who.emoji + ' ' + esc(who.name) + ' says:</div>' +
+        a.clues.map(function (c, i) { return '<div class="clue' + (flash === i ? ' flash' : '') + '">' + (a.who === 'letter' ? '📜 ' : '💬 ') + esc(c) + '</div>'; }).join('');
+      var w = weight();
+      var html = '<div class="bag"><div class="bagicon">🎒</div><div class="bagbar"><div style="width:' + Math.min(100, w / a.cap * 100) + '%"></div></div><div class="bagw">' + w + ' / ' + a.cap + ' kg</div>' +
+        '<div class="bagitems">' + a.items.map(function (it, i) { return inBag[i] ? it.e : ''; }).join(' ') + '</div></div><div class="itemgrid">';
+      a.items.forEach(function (it, i) {
+        html += '<button class="packitem' + (inBag[i] ? ' in' : '') + '" data-i="' + i + '"><span class="e">' + it.e + '</span><span class="n">' + esc(it.n) + '</span><span class="w">' + it.w + ' kg</span></button>';
+      });
+      html += '</div>';
+      right.innerHTML = html;
+      right.querySelectorAll('.packitem').forEach(function (b) {
+        b.onclick = function () {
+          var i = +b.getAttribute('data-i');
+          if (!inBag[i] && weight() + a.items[i].w > a.cap) {
+            Snd.play('bump'); b.classList.add('shake2'); setTimeout(function () { b.classList.remove('shake2'); }, 400);
+            toast(s, '🎒 Too heavy! Take something out first.'); return;
+          }
+          inBag[i] = !inBag[i]; Snd.play(inBag[i] ? 'crate' : 'click'); render();
+        };
+      });
+      var row = h('div', 'row'), go = h('button', 'btn green', 'Ready to go! ✅');
+      go.onclick = check; row.appendChild(go); right.appendChild(row);
+    }
+    function check() {
+      tries++;
+      var missing = -1;
+      a.items.forEach(function (it, i) { if (it.need !== undefined && !inBag[i] && missing < 0) missing = it.need; });
+      if (missing >= 0) {
+        Snd.play('against'); render(missing);
+        toast(s, '🤔 Hmm... read the glowing clue again. Did we pack something for it?');
+        return;
+      }
+      var junk = a.items.filter(function (it, i) { return inBag[i] && it.need === undefined; }).map(function (it) { return it.e + ' ' + it.n; });
+      actComplete(s, id, '🎒 All packed!', (tries === 1 ? 'You understood every clue first time!' : 'Everything we need is in the bag.') +
+        (junk.length ? '<br><small>(And you also brought: ' + esc(junk.join(', ')) + '. Why not!)</small>' : ''), tries === 1 ? 3 : 1, done);
+    }
+    setScreen(s); render();
+  }
+
+  // ---------- tents & trees ----------
+  function tentsValid(n, trees, tents) {
+    var keys = {}; tents.forEach(function (t) { keys[t[0] + ',' + t[1]] = 1; });
+    if (tents.length !== trees.length) return false;
+    for (var i = 0; i < tents.length; i++) for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy) continue; if (keys[(tents[i][0] + dx) + ',' + (tents[i][1] + dy)]) return false;
+    }
+    var match = {}, tk = trees.map(function (t) { return t[0] + ',' + t[1]; });
+    function aug(i, seen) {
+      var x = tents[i][0], y = tents[i][1], nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (var k = 0; k < 4; k++) {
+        var key = (x + nb[k][0]) + ',' + (y + nb[k][1]);
+        if (tk.indexOf(key) >= 0 && !seen[key]) { seen[key] = 1; if (match[key] === undefined || aug(match[key], seen)) { match[key] = i; return true; } }
+      }
+      return false;
+    }
+    for (var j = 0; j < tents.length; j++) if (!aug(j, {})) return false;
+    return true;
+  }
+  function actTents(a, id, done) {
+    var n = a.n, cell = {}, helped = false, finished = false;
+    var isTree = {}; a.trees.forEach(function (t) { isTree[t[0] + ',' + t[1]] = 1; });
+    var s = h('div', 'screen actscreen campbg');
+    s.innerHTML = starsBg();
+    actHeader(s, '⛺ ' + a.name, 'Pitch one tent next to each tree');
+    var rules = h('div', 'rules', '<div>🌳➡️⛺ Each tree gets <b>its own tent</b>, right beside it (up, down, left or right).</div>' +
+      '<div>⛺❌⛺ Tents can\'t touch each other, <b>not even at the corners</b>.</div><div>🔢 The numbers say how many tents go in that row or column.</div>' +
+      '<div style="opacity:.8">Tap a square: ⛺ tent → 🌱 "no tent here" → empty.</div>');
+    var grid = h('div', 'tentgrid'); var tools = h('div', 'row');
+    var hint = h('button', 'btn blue small', '🦜 Patch, help!');
+    var clr = h('button', 'btn grey small', '🧹 Clear');
+    tools.appendChild(hint); tools.appendChild(clr);
+    var body = h('div', 'tentbody'); body.appendChild(rules); var gw = h('div', 'tentgw'); gw.appendChild(grid); gw.appendChild(tools); body.appendChild(gw);
+    s.appendChild(body);
+    function tents() { var t = []; for (var k in cell) if (cell[k] === 1) t.push(k.split(',').map(Number)); return t; }
+    function render() {
+      var tl = tents(), rc = [], cc = [];
+      for (var i = 0; i < n; i++) { rc[i] = 0; cc[i] = 0; }
+      tl.forEach(function (t) { rc[t[1]]++; cc[t[0]]++; });
+      grid.style.gridTemplateColumns = 'repeat(' + (n + 1) + ', var(--cs))';
+      var html = '';
+      for (var y = 0; y < n; y++) {
+        for (var x = 0; x < n; x++) {
+          var k = x + ',' + y;
+          if (isTree[k]) html += '<div class="tc tree">🌳</div>';
+          else html += '<button class="tc" data-k="' + k + '">' + (cell[k] === 1 ? '⛺' : (cell[k] === 2 ? '<span class="nope">🌱</span>' : '')) + '</button>';
+        }
+        html += '<div class="tnum ' + (rc[y] === a.rows[y] ? 'ok' : (rc[y] > a.rows[y] ? 'bad' : '')) + '">' + a.rows[y] + '</div>';
+      }
+      for (var x2 = 0; x2 < n; x2++) html += '<div class="tnum ' + (cc[x2] === a.cols[x2] ? 'ok' : (cc[x2] > a.cols[x2] ? 'bad' : '')) + '">' + a.cols[x2] + '</div>';
+      html += '<div></div>';
+      grid.innerHTML = html;
+      grid.querySelectorAll('button.tc').forEach(function (b) {
+        b.onclick = function () {
+          if (finished) return;
+          var k = b.getAttribute('data-k'); cell[k] = ((cell[k] || 0) + 1) % 3; Snd.play(cell[k] === 1 ? 'crate' : 'click'); render(); check();
+        };
+      });
+    }
+    function check() {
+      var tl = tents();
+      if (tl.length !== a.trees.length) return;
+      if (tentsValid(n, a.trees, tl) && a.rows.every(function (r, i) { return tl.filter(function (t) { return t[1] === i; }).length === r; }) &&
+        a.cols.every(function (c, i) { return tl.filter(function (t) { return t[0] === i; }).length === c; })) {
+        finished = true;
+        setTimeout(function () { actComplete(s, id, '⛺ Camp is ready!', helped ? 'All the tents are up. Cosy!' : 'You solved the camp puzzle all by yourself!', helped ? 2 : 3, done); }, 400);
+      } else {
+        toast(s, '🤔 ' + a.trees.length + ' tents placed, but something isn\'t right. Check the numbers and make sure no tents touch!');
+      }
+    }
+    hint.onclick = function () {
+      if (finished) return;
+      // remove a wrong tent first, else add a correct one
+      var solKeys = a.sol.map(function (t) { return t[0] + ',' + t[1]; });
+      var wrong = tents().map(function (t) { return t[0] + ',' + t[1]; }).filter(function (k) { return solKeys.indexOf(k) < 0; });
+      helped = true;
+      if (wrong.length) { delete cell[wrong[0]]; toast(s, '🦜 Squawk! That tent is in the wrong spot. I took it down.'); }
+      else {
+        var miss = solKeys.filter(function (k) { return cell[k] !== 1; });
+        if (miss.length) { cell[miss[0]] = 1; toast(s, '🦜 Squawk! A tent goes here!'); }
+      }
+      Snd.play('click'); render(); check();
+    };
+    clr.onclick = function () { if (finished) return; cell = {}; render(); };
+    setScreen(s); render();
+  }
+
+  // ---------- fishing ----------
+  function actFish(a, id, done) {
+    var s = h('div', 'screen actscreen fishbg');
+    s.innerHTML = starsBg();
+    actHeader(s, '🎣 ' + a.name, 'Wait for the float to go under, then PULL!');
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var pond = h('div', 'pond', '<div class="swim" style="top:62%;animation-duration:9s">🐟</div><div class="swim" style="top:78%;animation-duration:13s;animation-delay:-5s">🐠</div><div class="swim" style="top:48%;animation-duration:11s;animation-delay:-8s">🐟</div><div class="jetty">🧒🎣</div><div class="line"></div><div class="float">🔴</div><div class="catchbox"></div>');
+    s.appendChild(pond);
+    var info = h('div', 'fishinfo'); s.appendChild(info);
+    var row = h('div', 'row'), btn = h('button', 'btn bigbtn', 'Cast the line! 🎣'); row.appendChild(btn); s.appendChild(row);
+    var fl = pond.querySelector('.float'), line = pond.querySelector('.line'), box = pond.querySelector('.catchbox');
+    var cast = 0, caught = [], state = 'idle', timers = [];
+    Object.defineProperty(window.PG_cur, 'state', { get: function () { return state; } });
+    function clear() { timers.forEach(clearTimeout); timers = []; }
+    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+    function drawInfo() {
+      info.innerHTML = 'Casts left: <b>' + (a.casts - cast) + '</b> &nbsp; · &nbsp; Bucket: ' + (caught.length ? caught.map(function (f) { return f[0]; }).join(' ') : '<i>empty</i>');
+    }
+    function startCast() {
+      if (cast >= a.casts) return;
+      cast++; state = 'waiting'; box.innerHTML = '';
+      fl.className = 'float in'; line.className = 'line in';
+      btn.innerHTML = 'PULL! ⬆️'; btn.classList.add('pull');
+      actSay(talk, 'cookie', 'Shhh... wait for it...');
+      Snd.play('splash'); drawInfo();
+      var nibbles = Math.floor(Math.random() * 3), t = 900;
+      for (var i = 0; i < nibbles; i++) { t += 700 + Math.random() * 900; later(function () { if (state === 'waiting') { fl.classList.remove('nib'); void fl.offsetWidth; fl.classList.add('nib'); Snd.tone(900, 0.05, 'sine', 0.05); } }, t); }
+      t += 900 + Math.random() * 1500;
+      later(function () {
+        if (state !== 'waiting') return;
+        state = 'bite'; fl.classList.add('bite'); Snd.play('splash'); Snd.tone(1200, 0.12, 'square', 0.08);
+        actSay(talk, 'cookie', 'NOW! PULL!');
+        later(function () { if (state === 'bite') { state = 'idle'; fl.classList.remove('bite'); result(null, 'Too slow! It swam away.'); } }, 1100);
+      }, t);
+    }
+    function result(fish, text) {
+      clear(); fl.className = 'float'; line.className = 'line';
+      btn.classList.remove('pull');
+      if (fish) {
+        box.innerHTML = '<div class="caught">' + fish[0] + '</div><div class="cname">' + esc(fish[1]) + '</div>';
+      }
+      actSay(talk, 'cookie', text); drawInfo();
+      if (cast >= a.casts) {
+        btn.disabled = true;
+        var real = caught.filter(function (f) { return !f[2]; }).length;
+        later(function () { actComplete(s, id, '🎣 Dinner time!', 'You caught ' + real + ' fish' + (caught.length > real ? ' (and some funny junk!)' : '') + '. Cookie cooks a feast on the campfire!', Math.min(real, 5), done); }, 1600);
+      } else { btn.innerHTML = 'Cast again! 🎣'; state = 'idle'; }
+    }
+    btn.onclick = function () {
+      if (state === 'idle') { startCast(); return; }
+      if (state === 'waiting') { state = 'idle'; result(null, 'Too early! The fish got scared. Wait until the float goes right under.'); Snd.play('against'); return; }
+      if (state === 'bite') {
+        state = 'idle';
+        var junk = Math.random() < 0.18, list = a.fish;
+        var f = junk ? list[list.length - 1] : list[Math.floor(Math.random() * (list.length - 1))];
+        var item = [f[0], f[1], junk];
+        caught.push(item); Snd.play(junk ? 'bump' : 'coin');
+        result(item, junk ? 'Ha ha! You caught... a ' + f[1].toLowerCase() + '! Not very tasty.' : 'Yes! A ' + f[1] + '! Into the bucket!');
+      }
+    };
+    setScreen(s); drawInfo(); actSay(talk, 'cookie', 'Tap "Cast the line", then wait. When the float goes right under the water, tap PULL fast! Little wiggles are just nibbles.');
+  }
+
+  // ---------- stars (Southern Cross) ----------
+  function actStars(a, id, done) {
+    var s = h('div', 'screen actscreen nightbg');
+    actHeader(s, '✨ ' + a.name, a.south ? 'Find the cross, the pointers, then south!' : (a.pointers ? 'Find the Southern Cross and the two Pointers' : 'Find the 4 bright stars of the Southern Cross'));
+    var talk = h('div', 'acttalk'); s.appendChild(talk);
+    var sky = h('div', 'sky'); s.appendChild(sky);
+    var ref = h('div', 'skyref', '<div>The Southern Cross looks like a kite:</div><svg viewBox="-60 -60 120 120"><line x1="0" y1="-45" x2="0" y2="45" stroke="#9cc4ff" stroke-width="2"/><line x1="-34" y1="-5" x2="27" y2="-16" stroke="#9cc4ff" stroke-width="2"/><circle cx="0" cy="-45" r="6" fill="#fff"/><circle cx="0" cy="45" r="7" fill="#fff"/><circle cx="-34" cy="-5" r="6" fill="#fff"/><circle cx="27" cy="-16" r="5" fill="#fff"/></svg>');
+    sky.appendChild(ref);
+    setScreen(s);
+    var W = sky.clientWidth, H = sky.clientHeight, u = Math.min(W, H) * 0.06;
+    var horizon = H * 0.86, cx = W * 0.5, cy = H * 0.2;
+    var r = a.seed;
+    function rnd() { r = (r * 9301 + 49297) % 233280; return r / 233280; }
+    var ang = a.rot * Math.PI / 180;
+    function P(x, y) { return [cx + (x * Math.cos(ang) - y * Math.sin(ang)) * u, cy + (x * Math.sin(ang) + y * Math.cos(ang)) * u]; }
+    var cross = { gacrux: P(0, -1), acrux: P(0, 1), mimosa: P(-0.75, -0.1), delta: P(0.6, -0.35) };
+    var eps = P(0.3, 0.45), pts = { beta: P(-2.4, 0.6), alpha: P(-3.4, 1.0) };
+    var scp = P(0, 1 + 2 * 4.5); scp[1] = Math.min(scp[1], horizon - 50);
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'skysvg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    sky.appendChild(svg);
+    sky.appendChild(h('div', 'horizon', '<div class="boat">' + shipSVG(mySail(), myFlag()) + '</div>'));
+    var targets = [];
+    function star(p, size, kind) {
+      var d = h('div', 'star ' + (size > 9 ? 'bright' : '')); d.setAttribute('data-kind', kind);
+      d.style.left = p[0] + 'px'; d.style.top = p[1] + 'px'; d.style.setProperty('--sz', size + 'px');
+      d.onclick = function (e) { e.stopPropagation(); tapStar(kind, d); };
+      sky.appendChild(d); return d;
+    }
+    function near(p, list, dmin) { return list.some(function (q) { return Math.hypot(p[0] - q[0], p[1] - q[1]) < dmin; }); }
+    var important = [cross.gacrux, cross.acrux, cross.mimosa, cross.delta, eps, pts.alpha, pts.beta];
+    for (var i = 0; i < 70; i++) {
+      var p = [rnd() * W, rnd() * (horizon - 20)];
+      if (near(p, important, 30)) continue;
+      star(p, 2 + rnd() * 4, 'bg');
+    }
+    for (var j = 0; j < 7; j++) {
+      var q = [W * 0.08 + rnd() * W * 0.84, H * 0.05 + rnd() * (horizon - H * 0.15)];
+      if (near(q, important, u * 2.2)) { j--; continue; }
+      star(q, 10 + rnd() * 4, 'decoy');
+    }
+    star(eps, 6, 'bg');
+    var found = {}, phase = 'cross';
+    var crossEls = {};
+    Object.keys(cross).forEach(function (k) { crossEls[k] = star(cross[k], k === 'acrux' ? 15 : 12, 'c:' + k); });
+    var ptEls = {};
+    Object.keys(pts).forEach(function (k) { ptEls[k] = star(pts[k], k === 'alpha' ? 15 : 13, 'p:' + k); });
+    function lineSVG(p1, p2, cls) {
+      var l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      l.setAttribute('x1', p1[0]); l.setAttribute('y1', p1[1]); l.setAttribute('x2', p2[0]); l.setAttribute('y2', p2[1]);
+      l.setAttribute('class', cls || 'cl'); svg.appendChild(l); return l;
+    }
+    var wrongs = 0;
+    function tapStar(kind, el) {
+      if (phase === 'cross' && kind.indexOf('c:') === 0) {
+        var k = kind.slice(2); if (found[k]) return;
+        found[k] = 1; el.classList.add('found'); Snd.tone(700 + Object.keys(found).length * 120, 0.3, 'sine', 0.12);
+        if (Object.keys(found).length === 4) {
+          lineSVG(cross.gacrux, cross.acrux); lineSVG(cross.mimosa, cross.delta);
+          Snd.play('piece');
+          if (a.pointers) { phase = 'pointers'; actSay(talk, 'nell', 'The Southern Cross! Now find the two Pointers: two bright stars in a row, on one side of the cross, pointing at it.'); }
+          else finishSouth();
+        }
+        return;
+      }
+      if (phase === 'pointers' && kind.indexOf('p:') === 0) {
+        var k2 = kind.slice(2); if (found[k2]) return;
+        found[k2] = 1; el.classList.add('found'); Snd.tone(1000, 0.3, 'sine', 0.12);
+        if (found.alpha && found.beta) { lineSVG(pts.alpha, pts.beta, 'cl pl'); Snd.play('piece'); finishSouth(); }
+        return;
+      }
+      if (phase === 'cross' || phase === 'pointers') {
+        wrongs++; Snd.play('bump'); el.classList.add('nope'); setTimeout(function () { el.classList.remove('nope'); }, 500);
+        actSay(talk, 'nell', phase === 'cross' ? (wrongs > 2 ? 'Look for 4 bright stars making a small kite, with one tiny star inside it. Not too far from the top!' : 'Not that one. Look for the kite shape!') : 'Not that one! The Pointers are the two brightest stars right next to the cross.');
+      }
+    }
+    function finishSouth() {
+      phase = 'south';
+      var l = lineSVG(cross.acrux, cross.acrux, 'cl ext');
+      actSay(talk, 'nell', 'Now watch: follow the long arm of the cross, about 4 and a half times its length...');
+      var t0 = null;
+      function anim(ts) {
+        if (!t0) t0 = ts; var k = Math.min(1, (ts - t0) / 1600);
+        l.setAttribute('x2', cross.acrux[0] + (scp[0] - cross.acrux[0]) * k); l.setAttribute('y2', cross.acrux[1] + (scp[1] - cross.acrux[1]) * k);
+        if (k < 1) requestAnimationFrame(anim); else afterLine();
+      }
+      requestAnimationFrame(anim);
+    }
+    function afterLine() {
+      var m = h('div', 'scp', '✦'); m.style.left = scp[0] + 'px'; m.style.top = scp[1] + 'px'; sky.appendChild(m);
+      if (!a.south) { dropDown(); return; }
+      actSay(talk, 'nell', '...to this spot ✦. Now YOU: which lantern on the horizon is straight below it? That\'s SOUTH!');
+      var offs = [-2, -1, 0, 1, 2].sort(function () { return Math.random() - 0.5; });
+      offs.forEach(function (o) {
+        var x = Math.max(30, Math.min(W - 30, scp[0] + o * W * 0.1));
+        var b = h('button', 'lantern', '🏮'); b.setAttribute('data-o', o); b.style.left = x + 'px'; b.style.top = horizon + 'px';
+        b.onclick = function () {
+          if (o === 0) { sky.querySelectorAll('.lantern').forEach(function (z) { z.remove(); }); dropDown(); }
+          else { Snd.play('bump'); b.classList.add('nope'); actSay(talk, 'nell', 'Not quite. Look straight DOWN from the ✦, like a falling stone.'); }
+        };
+        sky.appendChild(b);
+      });
+    }
+    function dropDown() {
+      lineSVG(scp, [scp[0], horizon], 'cl drop');
+      var lab = h('div', 'southlab', '⬇️ SOUTH'); lab.style.left = scp[0] + 'px'; lab.style.top = (horizon + 6) + 'px'; sky.appendChild(lab);
+      Snd.play('win');
+      actSay(talk, 'nell', 'That way is SOUTH! Sailors have found their way like this for hundreds of years.');
+      setTimeout(function () { actComplete(s, id, '✨ Star navigator!', 'Tonight on the real ship, go outside with Dad and look for the Southern Cross!', 3, done); }, 2200);
+    }
+    actSay(talk, 'nell', 'Tap the 4 bright stars of the Southern Cross. Look at the kite in the corner to remember its shape.');
+  }
+
+  // ---------- dig (follow directions) ----------
+  function actDig(a, id, done) {
+    var N = 7, round = 0, wrong = 0, firstTry = 0, holes = {}, busy = false;
+    var s = h('div', 'screen actscreen ' + (a.skin === 'cave' ? 'digcave' : 'digbeach'));
+    actHeader(s, '⛏️ ' + a.name, 'Follow the directions, then tap the square to dig');
+    var body = h('div', 'digbody'); s.appendChild(body);
+    var gridWrap = h('div', 'diggw'), grid = h('div', 'diggrid'), side = h('div', 'digside');
+    gridWrap.appendChild(grid); body.appendChild(gridWrap); body.appendChild(side);
+    var talk = h('div', 'acttalk');
+    function target(rd) {
+      var p = a.marks[rd.from].p.slice();
+      rd.steps.forEach(function (st) { var d = E.DIRS[st[0]]; p[0] += d.dx * st[1]; p[1] += d.dy * st[1]; });
+      return p;
+    }
+    function pathOf(rd) {
+      var p = a.marks[rd.from].p.slice(), out = [];
+      rd.steps.forEach(function (st) { var d = E.DIRS[st[0]]; for (var i = 0; i < st[1]; i++) { p = [p[0] + d.dx, p[1] + d.dy]; out.push(p.slice()); } });
+      return out;
+    }
+    function render(showPath) {
+      var rd = a.rounds[round], foot = {};
+      if (showPath) pathOf(rd).forEach(function (p) { foot[p[0] + ',' + p[1]] = 1; });
+      var html = '';
+      for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+        var k = x + ',' + y, mk = a.marks.filter(function (m) { return m.p[0] === x && m.p[1] === y; })[0];
+        var deco = a.skin === 'cave' ? '' : (((x * 7 + y * 3) % 11 === 0) ? '<span class="deco">🐚</span>' : '');
+        html += '<button class="dc' + (mk ? ' mark' : '') + (mk && a.marks.indexOf(mk) === rd.from ? ' start' : '') + '" data-k="' + k + '">' +
+          (mk ? mk.e : (holes[k] ? '🕳️' : (foot[k] ? '👣' : deco))) + '</button>';
+      }
+      grid.innerHTML = html;
+      grid.querySelectorAll('.dc').forEach(function (b) { b.onclick = function () { dig(b.getAttribute('data-k')); }; });
+      var mk0 = a.marks[rd.from];
+      var stepsHtml = rd.steps.map(function (st) { return '<div class="dstep"><span class="arr">' + ARROW[st[0]] + '</span> ' + st[1] + ' step' + (st[1] > 1 ? 's' : '') + ' <b>' + DIRNAME[st[0]] + '</b></div>'; }).join('<div class="then">then</div>');
+      side.innerHTML = '<div class="compass"><span class="n">N</span><span class="e">E</span><span class="s">S</span><span class="w">W</span>🧭</div>' +
+        '<div class="dround">Dig ' + (round + 1) + ' of ' + a.rounds.length + '</div>' +
+        '<div class="dinstr"><div class="dstart">Start at the <span class="big">' + mk0.e + '</span> <b>' + esc(mk0.n) + '</b></div>' + stepsHtml + '<div class="then">then</div><div class="dstep">⛏️ <b>DIG!</b></div></div>';
+      side.appendChild(talk);
+    }
+    function dig(k) {
+      if (busy) return;
+      var rd = a.rounds[round], t = target(rd), p = k.split(',').map(Number);
+      if (a.marks.some(function (m) { return m.p[0] === p[0] && m.p[1] === p[1]; })) { actSay(talk, 'patch', 'Squawk! You can\'t dig through a ' + a.marks.filter(function (m) { return m.p[0] === p[0] && m.p[1] === p[1]; })[0].n.toLowerCase() + '!'); return; }
+      Snd.noise(0.25, 0.2, 500);
+      if (p[0] === t[0] && p[1] === t[1]) {
+        busy = true; if (wrong === 0) firstTry++;
+        var b = grid.querySelector('[data-k="' + k + '"]'); b.innerHTML = '✨'; b.classList.add('found');
+        Snd.play(round === a.rounds.length - 1 ? 'piece' : 'coin');
+        actSay(talk, 'captain', 'We found ' + a.finds[round]);
+        setTimeout(function () {
+          round++; wrong = 0; holes = {}; busy = false;
+          if (round >= a.rounds.length) actComplete(s, id, '⛏️ Treasure hunter!', 'You followed every direction like a real explorer!' + (firstTry === a.rounds.length ? ' Every dig right first time!' : ''), firstTry, done);
+          else { render(false); actSay(talk, 'patch', 'Next directions! Read them carefully.'); }
+        }, 2000);
+      } else {
+        wrong++; holes[k] = 1; Snd.play('bump');
+        render(wrong >= 2);
+        actSay(talk, 'patch', wrong >= 2 ? 'Just sand! Look, I drew the footprints 👣 for you. Follow them!' : 'Just sand... Start from the ' + a.marks[rd.from].n + ' again and count the steps carefully.');
+      }
+    }
+    setScreen(s); render(false);
+    actSay(talk, 'patch', 'North is up, East is right, South is down, West is left. Count the steps on the squares!');
   }
 
   // ================= shipyard / log =================
@@ -1064,7 +1556,7 @@
     if (!save.facts.length) inner.appendChild(h('div', 'logitem', 'Finish voyages to fill your log!'));
     Object.keys(C.facts).forEach(function (id) {
       if (save.facts.indexOf(id) < 0) return;
-      inner.appendChild(h('div', 'logitem', '<b>' + esc(LV[id].name) + ':</b> ' + esc(C.facts[id])));
+      inner.appendChild(h('div', 'logitem', '<b>' + esc(LV[id] ? LV[id].name : C.activities[id].name) + ':</b> ' + esc(C.facts[id])));
     });
     s.appendChild(inner); setScreen(s);
   }
@@ -1072,6 +1564,6 @@
   // ================= boot =================
   window.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
-  window.PG = { save: function () { return save; }, showMap: showMap, playChapter: playChapter, showLevel: showLevel, showBattle: showBattle, showJigsaw: showJigsaw, showEnding: showEnding, showMarket: showMarket };
+  window.PG = { showActivity: showActivity, save: function () { return save; }, showMap: showMap, playChapter: playChapter, showLevel: showLevel, showBattle: showBattle, showJigsaw: showJigsaw, showEnding: showEnding, showMarket: showMarket };
   showTitle();
 })();
